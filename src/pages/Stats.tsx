@@ -1,9 +1,9 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { db, type TxType } from '../db'
+import type { TxType } from '../db'
 import { CategoryBars, MonthlyBars, type MonthPoint } from '../components/Charts'
+import { ProfitCard } from '../components/Insights'
 import { MonthSwitcher } from '../components/MonthSwitcher'
-import { totals, useCategories } from '../hooks'
+import { totals, useCategories, useCurrency, useTransactionsBetween } from '../hooks'
 import { addMonths, monthOf } from '../lib/dates'
 import { formatMoney } from '../lib/money'
 
@@ -13,10 +13,7 @@ export function Stats({ month, setMonth }: { month: string; setMonth: (m: string
   const [type, setType] = useState<TxType>('expense')
   const cats = useCategories()
   const first = addMonths(month, -(SPAN - 1))
-  const txs = useLiveQuery(
-    () => db.transactions.where('date').between(`${first}-01`, `${month}-31`, true, true).toArray(),
-    [first, month],
-  )
+  const txs = useTransactionsBetween(`${first}-01`, `${month}-31`, useCurrency())
   if (!txs) return null
   const points: MonthPoint[] = Array.from({ length: SPAN }, (_, i) => {
     const m = addMonths(first, i)
@@ -28,6 +25,7 @@ export function Stats({ month, setMonth }: { month: string; setMonth: (m: string
   const avg = Math.round(points.reduce((s, p) => s + p.expense, 0) / SPAN)
   return (
     <>
+      <ProfitCard />
       <MonthSwitcher month={month} onChange={setMonth} />
       <div className="tiles">
         <div className="card tile"><span>Revenus</span><b className="amount income">{formatMoney(income)}</b></div>

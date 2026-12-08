@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { todayISO } from './lib/dates'
-import { getCurrency, setCurrency, type Currency } from './lib/money'
+import { getCurrency, isCurrency, setCurrency, type Currency } from './lib/money'
 import { dueDates } from './lib/recurring'
 
 export type TxType = 'expense' | 'income'
@@ -17,6 +17,8 @@ export interface Transaction {
   type: TxType
   /** Montant en centimes, toujours positif. */
   amount: number
+  /** Devise de l'opération : les montants en € et en ₪ restent séparés. */
+  currency: Currency
   categoryId: string
   date: string
   note: string
@@ -27,6 +29,7 @@ export interface Recurring {
   id: string
   type: TxType
   amount: number
+  currency: Currency
   categoryId: string
   note: string
   day: number
@@ -46,6 +49,13 @@ class WalletDB extends Dexie {
       transactions: 'id, date, categoryId, recurringId',
       categories: 'id, type',
       recurring: 'id',
+    })
+    // v2 : chaque opération porte sa devise. Les anciennes données prennent la devise
+    // qui était affichée jusqu'ici (c'est celle dans laquelle elles ont été saisies).
+    this.version(2).stores({}).upgrade(async (tx) => {
+      const c = getCurrency()
+      await tx.table('transactions').toCollection().modify((t: Partial<Transaction>) => { if (!isCurrency(t.currency)) t.currency = c })
+      await tx.table('recurring').toCollection().modify((r: Partial<Recurring>) => { if (!isCurrency(r.currency)) r.currency = c })
     })
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(DEFAULT_CATEGORIES)
@@ -85,6 +95,7 @@ export async function generateRecurring(today = todayISO()): Promise<void> {
           id: newId(),
           type: rule.type,
           amount: rule.amount,
+          currency: rule.currency,
           categoryId: rule.categoryId,
           note: rule.note,
           date,
@@ -148,6 +159,9 @@ export function sanitizeBackup(data: unknown): Pick<Backup, 'currency' | 'transa
     || !Array.isArray(data.categories) || !Array.isArray(data.recurring)) {
     throw new Error('Fichier de sauvegarde invalide')
   }
+  // Anciennes sauvegardes : une seule devise globale, appliquée aux opérations sans devise.
+  const fallback: Currency = isCurrency(data.currency) ? data.currency : 'EUR'
+  const cur = (v: unknown): Currency => (isCurrency(v) ? v : fallback)
   const categories = unique(
     data.categories.filter(isObj).flatMap((c): Category[] => {
       const name = str(c.name, 30).trim()
@@ -166,7 +180,7 @@ export function sanitizeBackup(data: unknown): Pick<Backup, 'currency' | 'transa
       const day = Number(r.day)
       if (!Number.isInteger(day) || day < 1 || day > 31) return []
       return [{
-        id: r.id, type: r.type, amount: r.amount, categoryId: r.categoryId, note: str(r.note, 80), day,
+        id: r.id, type: r.type, amount: r.amount, currency: cur(r.currency), categoryId: r.categoryId, note: str(r.note, 80), day,
         startDate: r.startDate, ...(isValidDate(r.lastDate) ? { lastDate: r.lastDate } : {}), active: r.active === true,
       }]
     }),
@@ -176,13 +190,13 @@ export function sanitizeBackup(data: unknown): Pick<Backup, 'currency' | 'transa
     data.transactions.filter(isObj).flatMap((t): Transaction[] => {
       if (!isId(t.id) || !isType(t.type) || !isCents(t.amount) || !isId(t.categoryId) || !isValidDate(t.date)) return []
       return [{
-        id: t.id, type: t.type, amount: t.amount, categoryId: t.categoryId, note: str(t.note, 80), date: t.date,
+        id: t.id, type: t.type, amount: t.amount, currency: cur(t.currency), categoryId: t.categoryId, note: str(t.note, 80), date: t.date,
         ...(isId(t.recurringId) ? { recurringId: t.recurringId } : {}),
       }]
     }),
     IMPORT_LIMITS.transactions,
   )
-  return { currency: data.currency as Currency | undefined, transactions, categories, recurring }
+  return { currency: isCurrency(data.currency) ? data.currency : undefined, transactions, categories, recurring }
 }
 
 /** Remplace toutes les données par celles de la sauvegarde (vérifiée au préalable). */

@@ -1,14 +1,17 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { IMPORT_LIMITS, db, exportBackup, importBackup, newId, type Category, type Recurring, type TxType } from '../db'
 import { Sheet } from '../components/Sheet'
-import { useCategories } from '../hooks'
+import { CurrencySwitch } from '../components/Insights'
+import { useBudgetSettings, useCategories, useCurrency } from '../hooks'
+import { setBudgetSettings } from '../lib/budget'
 import { todayISO } from '../lib/dates'
-import { CURRENCIES, formatMoney, getCurrency, setCurrency } from '../lib/money'
+import { centsToInput, currencySymbol, formatMoney, parseAmount } from '../lib/money'
 
 export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void }) {
   const rules = useLiveQuery(() => db.recurring.toArray(), []) ?? []
   const cats = useCategories()
+  const currency = useCurrency()
   const [catEdit, setCatEdit] = useState<{ item?: Category; type: TxType } | null>(null)
   const [message, setMessage] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -34,23 +37,21 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
     }
   }
 
-  const monthly = rules.filter((r) => r.active)
+  const monthly = rules.filter((r) => r.active && r.currency === currency)
     .reduce((s, r) => s + (r.type === 'income' ? r.amount : -r.amount), 0)
 
   return (
     <>
       <h1 className="page-title">Plus</h1>
 
-      <div className="section-head"><h2>Devise</h2></div>
-      <div className="segmented">
-        {CURRENCIES.map((c) => (
-          <button key={c.code} className={getCurrency() === c.code ? 'active' : ''}
-            aria-pressed={getCurrency() === c.code} onClick={() => setCurrency(c.code)}>
-            {c.symbol} {c.label}
-          </button>
-        ))}
-      </div>
-      <p className="hint">Change uniquement le symbole affiché, sans conversion des montants.</p>
+      <div className="section-head"><h2>Portefeuille</h2></div>
+      <CurrencySwitch />
+      <p className="hint">
+        Tes euros et tes shekels sont deux comptes séparés : chaque opération garde sa devise et les soldes ne sont
+        jamais additionnés. Le choix ici indique le compte affiché.
+      </p>
+
+      <BudgetSettings />
 
       <div className="section-head">
         <h2>Opérations récurrentes</h2>
@@ -69,7 +70,7 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
                       <span className="row-title">{r.note || c?.name || 'Sans catégorie'}</span>
                       <span className="row-sub">{r.active ? 'Mensuel' : 'En pause'} · le {r.day}</span>
                     </span>
-                    <span className={`amount ${r.type}`}>{r.type === 'income' ? '+' : '−'}{formatMoney(r.amount)}</span>
+                    <span className={`amount ${r.type}`}>{r.type === 'income' ? '+' : '−'}{formatMoney(r.amount, r.currency)}</span>
                   </button>
                   <label className="switch" title={r.active ? 'Mettre en pause' : 'Réactiver'}>
                     <input type="checkbox" checked={r.active} aria-label="Active"
@@ -84,7 +85,7 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
               )
             })}
           </div>
-          <p className="hint">Solde récurrent : {monthly < 0 ? '−' : '+'}{formatMoney(Math.abs(monthly))} / mois</p>
+          <p className="hint">Solde récurrent en {currencySymbol()} : {monthly < 0 ? '−' : '+'}{formatMoney(Math.abs(monthly))} / mois</p>
         </>
       ) : (
         <p className="hint">Salaire, loyer, abonnements… ajoutés automatiquement chaque mois.</p>
@@ -122,6 +123,55 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
       </div>
 
       {catEdit && <CategorySheet {...catEdit} onClose={() => setCatEdit(null)} />}
+    </>
+  )
+}
+
+/** Budget par période et jour de réinitialisation (pour l'alerte de l'accueil). */
+function BudgetSettings() {
+  const currency = useCurrency()
+  const { resetDay, amounts } = useBudgetSettings()
+  const saved = amounts[currency]
+  const [value, setValue] = useState(saved ? centsToInput(saved) : '')
+  const [status, setStatus] = useState<ReactNode>('')
+
+  function save() {
+    const v = value.trim()
+    const cents = v ? parseAmount(v) : undefined
+    if (cents === null) return setStatus(<span className="error">Montant invalide (ex. 2500)</span>)
+    const next = { ...amounts }
+    if (cents) next[currency] = cents
+    else delete next[currency]
+    setBudgetSettings({ amounts: next })
+    setStatus(cents ? 'Budget enregistré ✓' : 'Budget retiré : tes revenus serviront de budget ✓')
+  }
+
+  return (
+    <>
+      <div className="section-head"><h2>Budget & alerte</h2></div>
+      <div className="card pad">
+        <p className="hint no-margin">
+          Comme une jauge qui se recharge à date fixe : l'accueil te prévient si, à ton rythme actuel, tu vas tout
+          dépenser avant la réinitialisation. Laisse vide pour utiliser tes revenus de la période comme budget.
+        </p>
+        <form className="field-row" onSubmit={(e) => { e.preventDefault(); save() }}>
+          <label className="field grow">
+            <span>Budget de dépenses par période ({currencySymbol()})</span>
+            <input inputMode="decimal" placeholder="Ex. 2500" value={value}
+              onChange={(e) => { setValue(e.target.value); setStatus('') }} />
+          </label>
+          <button type="submit" className="btn primary self-end">OK</button>
+        </form>
+        <label className="field">
+          <span>Réinitialisation le</span>
+          <select value={resetDay} onChange={(e) => setBudgetSettings({ resetDay: Number(e.target.value) })}>
+            {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d}>{d === 1 ? '1er' : d} de chaque mois{d === 1 ? ' (début du mois)' : ''}</option>
+            ))}
+          </select>
+        </label>
+        {status && <p className="hint no-margin" role="status">{status}</p>}
+      </div>
     </>
   )
 }

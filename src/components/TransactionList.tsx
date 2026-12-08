@@ -16,7 +16,7 @@ export function TxRow({ tx, cat, onClick }: { tx: Transaction; cat?: Category; o
       </span>
       <span className={`amount ${tx.type}`}>
         {tx.type === 'income' ? '+' : '−'}
-        {formatMoney(tx.amount)}
+        {formatMoney(tx.amount, tx.currency)}
       </span>
       <span className="chevron" aria-hidden>›</span>
     </button>

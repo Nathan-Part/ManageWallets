@@ -9,8 +9,8 @@ const valid = {
     { id: 'c-courses', name: 'Courses', icon: '🛒', type: 'expense' },
     { id: 'c-salaire', name: 'Salaire', icon: '💼', type: 'income' },
   ],
-  transactions: [{ id: 'a1', type: 'expense', amount: 1250, categoryId: 'c-courses', date: '2026-11-02', note: 'Pain' }],
-  recurring: [{ id: 'r1', type: 'income', amount: 200000, categoryId: 'c-salaire', note: '', day: 1, startDate: '2026-01-01', active: true }],
+  transactions: [{ id: 'a1', type: 'expense', amount: 1250, currency: 'EUR', categoryId: 'c-courses', date: '2026-11-02', note: 'Pain' }],
+  recurring: [{ id: 'r1', type: 'income', amount: 200000, currency: 'ILS', categoryId: 'c-salaire', note: '', day: 1, startDate: '2026-01-01', active: true }],
 }
 
 describe('isValidDate', () => {
@@ -76,6 +76,20 @@ describe('sanitizeBackup', () => {
     expect(b.transactions[0].note).toHaveLength(80)
     expect(b.transactions[0]).not.toHaveProperty('extra')
     expect(b.transactions[0].amount).toBe(1250)
+  })
+
+  it('garde la devise de chaque opération (les € et les ₪ ne se mélangent pas)', () => {
+    const b = sanitizeBackup(valid)
+    expect(b.transactions[0].currency).toBe('EUR')
+    expect(b.recurring[0].currency).toBe('ILS')
+  })
+
+  it('attribue la devise globale aux opérations des anciennes sauvegardes', () => {
+    const { currency: _c, ...tx } = valid.transactions[0]
+    const b = sanitizeBackup({ ...valid, currency: 'ILS', transactions: [tx, { ...tx, id: 'a2', currency: 'USD' }] })
+    expect(b.transactions.map((t) => t.currency)).toEqual(['ILS', 'ILS'])
+    const old = sanitizeBackup({ ...valid, currency: undefined, transactions: [tx] })
+    expect(old.transactions[0].currency).toBe('EUR')
   })
 
   it('garde au moins une catégorie de chaque type', () => {

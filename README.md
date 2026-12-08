@@ -32,7 +32,9 @@ Log income and expenses in seconds, automate recurring payments, and see where y
 - **Recurring transactions**: salary, rent and subscriptions are added automatically every month. Rules can be paused and resumed, and a day like the 31st falls back to the last day of shorter months.
 - **Statistics**: monthly balance, a 6-month income vs. expenses chart, and a breakdown by category.
 - **Clear colour coding**: expenses in red, income in green, everywhere.
-- **Multi-currency display**: Euro (€) or Israeli Shekel (₪).
+- **Two separate wallets, Euro (€) and Israeli Shekel (₪)**: every transaction and recurring rule keeps its own currency, and the two balances are never added together. Switch wallets from the home screen; each new entry defaults to the wallet shown and can be changed in the form.
+- **Budget pace alert**: like a usage meter that refills on a fixed date, the home screen warns you when, at your current pace, you will run out of budget before the reset ("if you keep this up, your budget runs out by Thursday, and it resets on Friday 1 January"), with the daily amount you can still spend. Fixed charges (rent, subscriptions) are reserved up front and only one-off spending is extrapolated, so rent on the 1st does not trigger a false alarm. The budget is either an amount you set per currency or your income for the period, and the reset day is configurable (e.g. payday).
+- **Break-even summary**: the Stats tab shows how much you need to earn per month (fixed charges plus your average everyday spending over the last 3 months), compares it with your income and tells you your monthly margin or shortfall.
 - **Custom categories** with emoji icons.
 - **Backup and restore** to a JSON file, so you can move to a new phone.
 - **Works offline** and installs to the home screen like a native app.
@@ -124,6 +126,7 @@ src/
 │   ├── money.ts         # Cents parsing/formatting, currency setting
 │   ├── dates.ts         # Timezone-safe date helpers
 │   ├── recurring.ts     # Pure scheduling logic for recurring rules
+│   ├── budget.ts        # Budget period, spending-pace alert and break-even maths
 │   └── lib.test.ts      # Unit tests
 ├── components/          # Bottom sheet, entry form, lists, charts
 └── pages/               # Home, Transactions, Stats, More

@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { db, generateRecurring, isValidDate, newId, type Recurring, type Transaction, type TxType } from '../db'
 import { todayISO } from '../lib/dates'
-import { centsToInput, currencySymbol, parseAmount } from '../lib/money'
+import { CURRENCIES, centsToInput, currencySymbol, getCurrency, parseAmount, type Currency } from '../lib/money'
 import { Sheet } from './Sheet'
 
 export type EntryTarget =
@@ -15,6 +15,7 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
   const isRule = kind === 'rule'
   const [type, setType] = useState<TxType>(item?.type ?? 'expense')
   const [amount, setAmount] = useState(item ? centsToInput(item.amount) : '')
+  const [currency, setCurrency] = useState<Currency>(item?.currency ?? getCurrency())
   const [categoryId, setCategoryId] = useState(item?.categoryId ?? '')
   const [date, setDate] = useState(item ? ('date' in item ? item.date : item.startDate) : todayISO())
   const [note, setNote] = useState(item?.note ?? '')
@@ -29,7 +30,7 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
     if (!cents) return setError('Saisis un montant valide (ex. 12,50)')
     if (!selected) return setError('Choisis une catégorie')
     if (!isValidDate(date)) return setError('Choisis une date valide (entre 2000 et 2100)')
-    const base = { type, amount: cents, categoryId: selected, note: note.trim() }
+    const base = { type, amount: cents, currency, categoryId: selected, note: note.trim() }
     const day = Number(date.slice(8, 10))
 
     if (isRule) {
@@ -83,8 +84,16 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
           <span className="sr-only">Montant</span>
           <input inputMode="decimal" placeholder="0" autoFocus={!item} value={amount}
             onChange={(e) => { setAmount(e.target.value); setError('') }} />
-          <span aria-hidden>{currencySymbol()}</span>
+          <span aria-hidden>{currencySymbol(currency)}</span>
         </label>
+        <div className="segmented small" role="group" aria-label="Devise">
+          {CURRENCIES.map((c) => (
+            <button key={c.code} type="button" className={currency === c.code ? 'active' : ''}
+              aria-pressed={currency === c.code} onClick={() => setCurrency(c.code)}>
+              {c.symbol} {c.label}
+            </button>
+          ))}
+        </div>
 
         <div className="chips">
           {categories.map((c) => (
