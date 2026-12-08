@@ -2,8 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type ReactNode } from 'react'
 import { IMPORT_LIMITS, db, exportBackup, importBackup, newId, type Category, type Recurring, type TxType } from '../db'
 import { Sheet } from '../components/Sheet'
-import { CurrencySwitch, PaceCard } from '../components/Insights'
-import { useBudgetSettings, useCategories, useCurrency } from '../hooks'
+import { CurrencySwitch, Equiv, PaceCard } from '../components/Insights'
+import { useBudgetSettings, useCategories, useCurrency, useFx, useInCurrency } from '../hooks'
+import { RATE_MAX, RATE_MIN, refreshRate, setManualRate } from '../lib/fx'
 import { setBudgetSettings } from '../lib/budget'
 import { todayISO } from '../lib/dates'
 import { centsToInput, currencySymbol, formatMoney, parseAmount } from '../lib/money'
@@ -11,7 +12,6 @@ import { centsToInput, currencySymbol, formatMoney, parseAmount } from '../lib/m
 export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void }) {
   const rules = useLiveQuery(() => db.recurring.toArray(), []) ?? []
   const cats = useCategories()
-  const currency = useCurrency()
   const [catEdit, setCatEdit] = useState<{ item?: Category; type: TxType } | null>(null)
   const [message, setMessage] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -37,19 +37,21 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
     }
   }
 
-  const monthly = rules.filter((r) => r.active && r.currency === currency)
-    .reduce((s, r) => s + (r.type === 'income' ? r.amount : -r.amount), 0)
+  const activeRules = useInCurrency(rules.filter((r) => r.active))
+  const monthly = (activeRules?.items ?? []).reduce((s, r) => s + (r.type === 'income' ? r.amount : -r.amount), 0)
 
   return (
     <>
       <h1 className="page-title">Plus</h1>
 
-      <div className="section-head"><h2>Portefeuille</h2></div>
+      <div className="section-head"><h2>Afficher en</h2></div>
       <CurrencySwitch />
       <p className="hint">
-        Tes euros et tes shekels sont deux comptes séparés : chaque opération garde sa devise et les soldes ne sont
-        jamais additionnés. Le choix ici indique le compte affiché.
+        Chaque opération garde sa devise d'origine. Les totaux additionnent tes € et tes ₪ après conversion dans la
+        devise choisie ici, avec l'équivalent dans l'autre devise en petit.
       </p>
+
+      <FxSettings />
 
       <BudgetSettings />
 
@@ -85,7 +87,7 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
               )
             })}
           </div>
-          <p className="hint">Solde récurrent en {currencySymbol()} : {monthly < 0 ? '−' : '+'}{formatMoney(Math.abs(monthly))} / mois</p>
+          <p className="hint">Solde récurrent : {monthly < 0 ? '−' : '+'}{formatMoney(Math.abs(monthly))} / mois <Equiv cents={monthly} signed /></p>
         </>
       ) : (
         <p className="hint">Salaire, loyer, abonnements… ajoutés automatiquement chaque mois.</p>
@@ -126,6 +128,67 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
       </div>
 
       {catEdit && <CategorySheet {...catEdit} onClose={() => setCatEdit(null)} />}
+    </>
+  )
+}
+
+const rateFmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 })
+const shortDate = (d: string) => d.split('-').reverse().join('/')
+
+/** Taux de change € ↔ ₪ : automatique (taux BCE) ou saisi à la main. */
+function FxSettings() {
+  const fx = useFx()
+  const [value, setValue] = useState(fx.manual ? String(fx.manual).replace('.', ',') : '')
+  const [status, setStatus] = useState<ReactNode>('')
+  const [loading, setLoading] = useState(false)
+
+  async function refresh() {
+    setLoading(true)
+    const ok = await refreshRate(true)
+    setLoading(false)
+    setStatus(ok ? 'Taux mis à jour ✓' : <span className="error">Impossible de récupérer le taux (hors ligne ?)</span>)
+  }
+
+  function save() {
+    const v = value.trim().replace(',', '.')
+    if (!v) { setManualRate(undefined); return setStatus('Taux manuel retiré : le taux automatique est utilisé ✓') }
+    const n = Number(v)
+    if (!/^\d+(\.\d{1,4})?$/.test(v) || n < RATE_MIN || n > RATE_MAX) {
+      return setStatus(<span className="error">Taux invalide (ex. 3,85 — entre {RATE_MIN} et {RATE_MAX})</span>)
+    }
+    setManualRate(n)
+    setStatus('Taux manuel enregistré ✓')
+  }
+
+  const used = fx.manual ?? fx.auto
+  return (
+    <>
+      <div className="section-head"><h2>Taux de change</h2></div>
+      <div className="card pad">
+        <p className="fx-rate">
+          {used ? <>1 € = <b>{rateFmt.format(used)} ₪</b> · 1 ₪ = {rateFmt.format(1 / used)} €</> : 'Aucun taux connu pour le moment'}
+        </p>
+        <p className="hint no-margin">
+          {fx.manual
+            ? 'Taux saisi à la main (prioritaire).'
+            : fx.auto
+              ? `Taux officiel de la Banque centrale européenne du ${shortDate(fx.autoDate ?? '')}, mis à jour automatiquement.`
+              : 'Le taux officiel est téléchargé automatiquement dès que tu es connecté.'}
+          {' '}Seul le taux est téléchargé : aucune de tes données ne quitte l'appareil.
+        </p>
+        <form className="field-row" onSubmit={(e) => { e.preventDefault(); save() }}>
+          <label className="field grow">
+            <span>Taux manuel (₪ pour 1 €), vide = automatique</span>
+            <input inputMode="decimal" placeholder={fx.auto ? `Auto : ${rateFmt.format(fx.auto)}` : 'Ex. 3,85'} value={value}
+              onChange={(e) => { setValue(e.target.value); setStatus('') }} />
+          </label>
+          <button type="submit" className="btn primary self-end">OK</button>
+        </form>
+        <button className="link no-pad" disabled={loading} onClick={() => void refresh()}>
+          {loading ? 'Mise à jour…' : '↻ Mettre à jour le taux officiel'}
+        </button>
+        {status && <p className="hint no-margin" role="status">{status}</p>}
+      </div>
     </>
   )
 }

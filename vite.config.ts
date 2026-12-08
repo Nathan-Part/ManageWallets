@@ -2,7 +2,8 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// Content-Security-Policy : seuls les scripts, styles, polices et images du site lui-même sont autorisés.
+// Content-Security-Policy : seuls les scripts, styles, polices et images du site lui-même sont autorisés,
+// plus la lecture du taux de change € ↔ ₪.
 // Ajoutée uniquement au build : le serveur de dev de Vite a besoin de scripts en ligne.
 const CSP = [
   "default-src 'none'",
@@ -11,7 +12,8 @@ const CSP = [
   "font-src 'self' data:",
   "img-src 'self' data:",
   "manifest-src 'self'",
-  "connect-src 'self'",
+  // Seule connexion externe : l'API publique des taux BCE (aucune donnée personnelle envoyée).
+  "connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app",
   "worker-src 'self'",
   "base-uri 'none'",
   "form-action 'self'",

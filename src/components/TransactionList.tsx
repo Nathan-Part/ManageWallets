@@ -1,9 +1,13 @@
 import type { Category, Transaction } from '../db'
 import { dayLabel } from '../lib/dates'
+import { convert } from '../lib/fx'
 import { formatMoney } from '../lib/money'
+import { useCurrency, useRate } from '../hooks'
 
 export function TxRow({ tx, cat, onClick }: { tx: Transaction; cat?: Category; onClick: () => void }) {
   const title = tx.note || cat?.name || 'Sans catégorie'
+  const view = useCurrency()
+  const converted = tx.currency === view ? null : convert(tx.amount, tx.currency, view, useRate())
   return (
     <button className="row" onClick={onClick} aria-label={`Modifier : ${title}`}>
       <span className={`row-icon ${tx.type}`} aria-hidden>{cat?.icon ?? '❔'}</span>
@@ -14,9 +18,12 @@ export function TxRow({ tx, cat, onClick }: { tx: Transaction; cat?: Category; o
           {tx.recurringId && ' · 🔁 récurrent'}
         </span>
       </span>
-      <span className={`amount ${tx.type}`}>
-        {tx.type === 'income' ? '+' : '−'}
-        {formatMoney(tx.amount, tx.currency)}
+      <span className="amount-col">
+        <span className={`amount ${tx.type}`}>
+          {tx.type === 'income' ? '+' : '−'}
+          {formatMoney(tx.amount, tx.currency)}
+        </span>
+        {converted !== null && <span className="equiv">≈ {formatMoney(converted, view)}</span>}
       </span>
       <span className="chevron" aria-hidden>›</span>
     </button>

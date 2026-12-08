@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { generateRecurring } from './db'
+import { refreshRate } from './lib/fx'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { monthOf, todayISO } from './lib/dates'
 import { useCurrency } from './hooks'
@@ -21,11 +22,15 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home')
   const [month, setMonth] = useState(() => monthOf(todayISO()))
   const [entry, setEntry] = useState<EntryTarget | null>(null)
-  // Changer de portefeuille (€ / ₪) remonte les pages pour réafficher tous les montants.
+  // Changer de devise d'affichage (€ / ₪) remonte les pages pour réafficher tous les montants.
   const currency = useCurrency()
 
   useEffect(() => {
-    const run = () => document.visibilityState === 'visible' && void generateRecurring()
+    const run = () => {
+      if (document.visibilityState !== 'visible') return
+      void generateRecurring()
+      void refreshRate()
+    }
     run()
     document.addEventListener('visibilitychange', run)
     return () => document.removeEventListener('visibilitychange', run)

@@ -32,7 +32,8 @@ Log income and expenses in seconds, automate recurring payments, and see where y
 - **Recurring transactions**: salary, rent and subscriptions are added automatically every month. Rules can be paused and resumed, and a day like the 31st falls back to the last day of shorter months.
 - **Statistics**: monthly balance, a 6-month income vs. expenses chart, and a breakdown by category.
 - **Clear colour coding**: expenses in red, income in green, everywhere.
-- **Two separate wallets, Euro (€) and Israeli Shekel (₪)**: every transaction and recurring rule keeps its own currency, and the two balances are never added together. Switch wallets from the home screen; each new entry defaults to the wallet shown and can be changed in the form.
+- **Euro (€) and Israeli Shekel (₪) together**: every transaction and recurring rule keeps its original currency. Totals add both currencies after converting them into the currency you display, with the equivalent in the other currency on a small line underneath (e.g. "600 ₪ ≈ 155 €"), in both directions. Each transaction in the other currency also shows its converted amount.
+- **Exchange rate, safely**: the official European Central Bank rate is downloaded automatically (at most every 6 hours) from the free, keyless Frankfurter API. No API key or secret exists in the code, so the public repository exposes nothing; only the rate is downloaded, no personal data is sent, the request carries no cookie or referrer, and the response is strictly validated (plausible range, size cap). The Content Security Policy allows only that API as an external connection. You can also type a manual rate, and the app keeps working offline with the last known rate.
 - **Budget pace alert**: like a usage meter that refills on a fixed date, a card in the **Plus** tab warns you when, at your current pace, you will run out of budget before the reset ("if you keep this up, your budget runs out by Thursday, and it resets on Friday 1 January"), with the daily amount you can still spend. Fixed charges (rent, subscriptions) are reserved up front and only one-off spending is extrapolated, so rent on the 1st does not trigger a false alarm. The budget is either an amount you set per currency or your income for the period, and the reset day is configurable (e.g. payday).
 - **Break-even summary**: the Stats tab shows how much you need to earn per month (fixed charges plus your average everyday spending over the last 3 months), compares it with your income and tells you your monthly margin or shortfall.
 - **Custom categories** with emoji icons.
@@ -45,7 +46,7 @@ Log income and expenses in seconds, automate recurring payments, and see where y
 
 ## Privacy by design
 
-ManageWallets is **local-first**. All data lives in the browser's IndexedDB on your device. Nothing is ever sent to a server, there is no account, no tracking and no analytics. The app also asks the browser for persistent storage so your data is not evicted.
+ManageWallets is **local-first**. All data lives in the browser's IndexedDB on your device. Nothing is ever sent to a server (the only network request downloads the public € ↔ ₪ exchange rate), there is no account, no tracking and no analytics. The app also asks the browser for persistent storage so your data is not evicted.
 
 Because nothing is synced, export a backup from time to time (**Plus → Sauvegarde → Exporter**).
 
@@ -127,6 +128,7 @@ src/
 │   ├── dates.ts         # Timezone-safe date helpers
 │   ├── recurring.ts     # Pure scheduling logic for recurring rules
 │   ├── budget.ts        # Budget period, spending-pace alert and break-even maths
+│   ├── fx.ts            # € ↔ ₪ exchange rate (download, validation, conversion)
 │   └── lib.test.ts      # Unit tests
 ├── components/          # Bottom sheet, entry form, lists, charts
 └── pages/               # Home, Transactions, Stats, More

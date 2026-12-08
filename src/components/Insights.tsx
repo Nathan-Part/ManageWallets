@@ -1,7 +1,8 @@
 import { addMonths, monthLabel, monthOf, todayISO } from '../lib/dates'
 import { computePace, computeProfitability, daysBetween } from '../lib/budget'
+import { convert, otherCurrency } from '../lib/fx'
 import { CURRENCIES, formatMoney, formatSigned, setCurrency } from '../lib/money'
-import { useBudgetSettings, useCurrency, useRules, useTransactionsBetween } from '../hooks'
+import { useBudgetSettings, useCurrency, useInCurrency, useRate, useRules, useTransactionsBetween } from '../hooks'
 
 const parse = (date: string) => {
   const [y, m, d] = date.split('-').map(Number)
@@ -16,11 +17,38 @@ function inDays(today: string, date: string) {
   return n <= 0 ? "aujourd'hui" : n === 1 ? 'demain' : `dans ${n} jours`
 }
 
-/** Sélecteur de portefeuille : € et ₪ sont deux comptes séparés, jamais additionnés. */
+/** Équivalent d'un montant (dans la devise affichée) dans l'autre devise : « ≈ 34,00 € ». */
+export function Equiv({ cents, exact, className = 'equiv', signed = false }: {
+  cents: number
+  /** Montant déjà calculé dans l'autre devise (évite les écarts d'arrondi d'un aller-retour). */
+  exact?: number
+  className?: string
+  signed?: boolean
+}) {
+  const currency = useCurrency()
+  const rate = useRate()
+  const other = otherCurrency(currency)
+  const v = rate ? exact ?? convert(cents, currency, other, rate) : null
+  if (v === null) return null
+  return <span className={className}>≈ {signed ? formatSigned(v, false, other) : formatMoney(Math.abs(v), other)}</span>
+}
+
+/** Avertit quand des montants dans l'autre devise n'ont pas pu être convertis (aucun taux connu). */
+export function SkippedNotice({ count }: { count: number }) {
+  if (!count) return null
+  return (
+    <p className="fx-warning" role="status">
+      ⚠️ {count} opération{count > 1 ? 's' : ''} dans l'autre devise non comptée{count > 1 ? 's' : ''} : taux de change
+      indisponible. Connecte-toi à Internet ou saisis un taux dans Plus.
+    </p>
+  )
+}
+
+/** Devise d'affichage : les montants € et ₪ sont convertis puis additionnés dans cette devise. */
 export function CurrencySwitch() {
   const currency = useCurrency()
   return (
-    <div className="segmented small currency-switch" role="group" aria-label="Portefeuille">
+    <div className="segmented small currency-switch" role="group" aria-label="Afficher en">
       {CURRENCIES.map((c) => (
         <button key={c.code} className={currency === c.code ? 'active' : ''} aria-pressed={currency === c.code}
           onClick={() => setCurrency(c.code)}>
@@ -34,13 +62,18 @@ export function CurrencySwitch() {
 /** Jauge de budget avec alerte de rythme : « à ce rythme, tu auras tout dépensé d'ici mercredi ». */
 export function PaceCard({ onSetup }: { onSetup: () => void }) {
   const currency = useCurrency()
+  const rate = useRate()
   const { resetDay, amounts } = useBudgetSettings()
   const today = todayISO()
   // Deux mois couvrent toujours la période en cours, quel que soit le jour de réinitialisation.
-  const txs = useTransactionsBetween(`${addMonths(monthOf(today), -1)}-01`, today, currency)
-  const rules = useRules(currency)
+  const txs = useInCurrency(useTransactionsBetween(`${addMonths(monthOf(today), -1)}-01`, today))
+  const rules = useInCurrency(useRules())
   if (!txs || !rules) return null
-  const p = computePace({ today, resetDay, budget: amounts[currency], txs, rules })
+  // Budget fixé dans cette devise, sinon celui de l'autre devise converti.
+  const other = otherCurrency(currency)
+  const otherBudget = amounts[other]
+  const budget = amounts[currency] ?? (otherBudget ? convert(otherBudget, other, currency, rate) ?? undefined : undefined)
+  const p = computePace({ today, resetDay, budget, txs: txs.items, rules: rules.items })
 
   if (p.level === 'none') {
     return (
@@ -89,9 +122,10 @@ export function PaceCard({ onSetup }: { onSetup: () => void }) {
         <i className="pace-marker" style={{ left: `${time}%` }} />
       </div>
       <div className="pace-legend">
-        <span>{formatMoney(p.spent)} dépensés</span>
+        <span>{formatMoney(p.spent)} dépensés <Equiv cents={p.spent} /></span>
         <span>sur {formatMoney(p.budget)}{p.budgetSource === 'income' ? ' (tes revenus)' : ''}</span>
       </div>
+      <SkippedNotice count={txs.skipped} />
       <p>{message}</p>
       {p.level !== 'over' && (
         <p className="pace-tip">
@@ -105,12 +139,11 @@ export function PaceCard({ onSetup }: { onSetup: () => void }) {
 
 /** Résumé : charges, dépenses moyennes et revenu minimum pour être rentable. */
 export function ProfitCard() {
-  const currency = useCurrency()
   const today = todayISO()
-  const txs = useTransactionsBetween(`${addMonths(monthOf(today), -3)}-01`, today, currency)
-  const rules = useRules(currency)
+  const txs = useInCurrency(useTransactionsBetween(`${addMonths(monthOf(today), -3)}-01`, today))
+  const rules = useInCurrency(useRules())
   if (!txs || !rules) return null
-  const p = computeProfitability({ today, txs, rules })
+  const p = computeProfitability({ today, txs: txs.items, rules: rules.items })
   if (!p.need && !p.income) return null
 
   const period = p.estimated
@@ -122,7 +155,7 @@ export function ProfitCard() {
     <section className="card profit">
       <h2 className="card-title">Pour être rentable</h2>
       <p className="profit-need">
-        Tu dois gagner au moins <b>{formatMoney(p.need)}</b> par mois
+        Tu dois gagner au moins <b>{formatMoney(p.need)}</b> par mois <Equiv cents={p.need} />
       </p>
       <p className="hint no-margin">soit {formatMoney(Math.ceil(p.need / 4.33))} / semaine · {formatMoney(Math.ceil(p.need / 30))} / jour · {period}</p>
       <ul className="profit-rows">
@@ -138,6 +171,7 @@ export function ProfitCard() {
             ? <> ou réduire tes dépenses courantes de {Math.ceil((-p.margin / p.variable) * 100)} %</>
             : ' ou revoir tes charges fixes'}.</>}
       </p>
+      <SkippedNotice count={txs.skipped} />
     </section>
   )
 }

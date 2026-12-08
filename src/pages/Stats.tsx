@@ -3,7 +3,7 @@ import type { TxType } from '../db'
 import { CategoryBars, MonthlyBars, type MonthPoint } from '../components/Charts'
 import { ProfitCard } from '../components/Insights'
 import { MonthSwitcher } from '../components/MonthSwitcher'
-import { totals, useCategories, useCurrency, useTransactionsBetween } from '../hooks'
+import { totals, useCategories, useInCurrency, useTransactionsBetween } from '../hooks'
 import { addMonths, monthOf } from '../lib/dates'
 import { formatMoney } from '../lib/money'
 
@@ -13,8 +13,9 @@ export function Stats({ month, setMonth }: { month: string; setMonth: (m: string
   const [type, setType] = useState<TxType>('expense')
   const cats = useCategories()
   const first = addMonths(month, -(SPAN - 1))
-  const txs = useTransactionsBetween(`${first}-01`, `${month}-31`, useCurrency())
-  if (!txs) return null
+  const conv = useInCurrency(useTransactionsBetween(`${first}-01`, `${month}-31`))
+  if (!conv) return null
+  const txs = conv.items
   const points: MonthPoint[] = Array.from({ length: SPAN }, (_, i) => {
     const m = addMonths(first, i)
     const { income, expense } = totals(txs.filter((t) => monthOf(t.date) === m))
