@@ -146,7 +146,15 @@ function FxSettings() {
     setLoading(true)
     const ok = await refreshRate(true)
     setLoading(false)
-    setStatus(ok ? 'Taux mis à jour ✓' : <span className="error">Impossible de récupérer le taux (hors ligne ?)</span>)
+    if (!ok) {
+      return setStatus(<span className="error">
+        Impossible de récupérer le taux officiel (hors ligne ?){fx.manual ? ' : ton taux manuel est conservé.' : '.'}
+      </span>)
+    }
+    // Le taux officiel remplace le taux saisi à la main.
+    setManualRate(undefined)
+    setValue('')
+    setStatus('Taux officiel appliqué ✓')
   }
 
   function save() {
@@ -170,7 +178,7 @@ function FxSettings() {
         </p>
         <p className="hint no-margin">
           {fx.manual
-            ? 'Taux saisi à la main (prioritaire).'
+            ? 'Taux saisi à la main. « Mettre à jour le taux officiel » le remplace par le taux de la BCE.'
             : fx.auto
               ? `Taux officiel de la Banque centrale européenne du ${shortDate(fx.autoDate ?? '')}, mis à jour automatiquement.`
               : 'Le taux officiel est téléchargé automatiquement dès que tu es connecté.'}
