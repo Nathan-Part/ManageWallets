@@ -1,6 +1,7 @@
 import type { Transaction } from '../db'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { TransactionList } from '../components/TransactionList'
+import { DebtsCard } from '../components/Debts'
 import { CurrencySwitch, Equiv, SkippedNotice } from '../components/Insights'
 import { totals, useCategories, useInCurrency, useMonthTransactions } from '../hooks'
 import { otherCurrency } from '../lib/fx'
@@ -58,6 +59,8 @@ export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
         )}
       </section>
       <SkippedNotice count={conv.skipped} />
+
+      <DebtsCard onEdit={onEdit} />
 
       <div className="section-head">
         <h2>Dernières opérations</h2>

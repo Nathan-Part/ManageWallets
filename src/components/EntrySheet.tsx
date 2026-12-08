@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { db, generateRecurring, isValidDate, newId, type Recurring, type Transaction, type TxType } from '../db'
+import { db, generateRecurring, isRefundCategory, isValidDate, newId, type Recurring, type Transaction, type TxType } from '../db'
 import { todayISO } from '../lib/dates'
-import { CURRENCIES, centsToInput, currencySymbol, getCurrency, parseAmount, type Currency } from '../lib/money'
+import { centsToInput, currencySymbol, getCurrency, parseAmount, type Currency } from '../lib/money'
 import { Sheet } from './Sheet'
 
 export type EntryTarget =
@@ -20,33 +20,49 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
   const [date, setDate] = useState(item ? ('date' in item ? item.date : item.startDate) : todayISO())
   const [note, setNote] = useState(item?.note ?? '')
   const [repeat, setRepeat] = useState(false)
+  const tx = item && 'date' in item ? item : undefined
+  // Remboursement : « avance » = la personne te doit (dépense) ou tu lui dois (revenu).
+  const [advance, setAdvance] = useState(tx ? tx.debt !== undefined : true)
+  const [person, setPerson] = useState(tx?.person ?? '')
   const [error, setError] = useState('')
 
   const categories = useLiveQuery(() => db.categories.where('type').equals(type).toArray(), [type]) ?? []
   const selected = categories.find((c) => c.id === categoryId)?.id ?? categories[0]?.id
+  const refund = !isRule && !!selected && isRefundCategory(selected)
+  const isDebt = refund && advance
 
   async function save() {
     const cents = parseAmount(amount)
     if (!cents) return setError('Saisis un montant valide (ex. 12,50)')
     if (!selected) return setError('Choisis une catégorie')
     if (!isValidDate(date)) return setError('Choisis une date valide (entre 2000 et 2100)')
+    const who = person.trim()
+    if (isDebt && !who) return setError('Indique qui doit rembourser (ou qui tu dois rembourser)')
     const base = { type, amount: cents, currency, categoryId: selected, note: note.trim() }
     const day = Number(date.slice(8, 10))
+    // undefined efface le champ à la modification (opération qui n'est plus un remboursement).
+    const debtFields = {
+      person: refund && who ? who : undefined,
+      debt: isDebt ? (tx?.debt === 'settled' ? 'settled' as const : 'open' as const) : undefined,
+    }
 
     if (isRule) {
       if (item) await db.recurring.update(item.id, { ...base, day, startDate: date })
       else await db.recurring.add({ id: newId(), ...base, day, startDate: date, active: true })
       await generateRecurring()
     } else if (item) {
-      await db.transactions.update(item.id, { ...base, date })
+      await db.transactions.update(item.id, { ...base, ...debtFields, date })
     } else {
-      const recurringId = repeat ? newId() : undefined
+      const recurringId = repeat && !isDebt ? newId() : undefined
       await db.transaction('rw', db.transactions, db.recurring, async () => {
         if (recurringId) {
           // lastDate = date : cette première opération est déjà créée ci-dessous.
           await db.recurring.add({ id: recurringId, ...base, day, startDate: date, lastDate: date, active: true })
         }
-        await db.transactions.add({ id: newId(), ...base, date, recurringId })
+        await db.transactions.add({
+          id: newId(), ...base, date, recurringId,
+          ...(debtFields.person ? { person: debtFields.person } : {}), ...(debtFields.debt ? { debt: debtFields.debt } : {}),
+        })
       })
       if (recurringId) await generateRecurring()
     }
@@ -80,19 +96,18 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
           ))}
         </div>
 
-        <label className={`amount-field ${type}`}>
-          <span className="sr-only">Montant</span>
-          <input inputMode="decimal" placeholder="0" autoFocus={!item} value={amount}
-            onChange={(e) => { setAmount(e.target.value); setError('') }} />
-          <span aria-hidden>{currencySymbol(currency)}</span>
-        </label>
-        <div className="segmented small" role="group" aria-label="Devise">
-          {CURRENCIES.map((c) => (
-            <button key={c.code} type="button" className={currency === c.code ? 'active' : ''}
-              aria-pressed={currency === c.code} onClick={() => setCurrency(c.code)}>
-              {c.symbol} {c.label}
-            </button>
-          ))}
+        <div className={`amount-field ${type}`}>
+          <label className="amount-input">
+            <span className="sr-only">Montant</span>
+            <input inputMode="decimal" placeholder="0" autoFocus={!item} value={amount}
+              onChange={(e) => { setAmount(e.target.value); setError('') }} />
+          </label>
+          {/* Un appui sur le symbole change la devise de cette opération. */}
+          <button type="button" className="currency-toggle"
+            aria-label={`Devise : ${currency === 'EUR' ? 'euro' : 'shekel'}. Appuyer pour passer en ${currency === 'EUR' ? 'shekel' : 'euro'}`}
+            onClick={() => setCurrency(currency === 'EUR' ? 'ILS' : 'EUR')}>
+            {currencySymbol(currency)}<small aria-hidden>⇄ {currencySymbol(currency === 'EUR' ? 'ILS' : 'EUR')}</small>
+          </button>
         </div>
 
         <div className="chips">
@@ -104,6 +119,33 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
           ))}
         </div>
 
+        {refund && (
+          <div className="refund-box">
+            <div className="segmented small" role="group" aria-label="Type de remboursement">
+              <button type="button" className={advance ? 'active' : ''} aria-pressed={advance} onClick={() => setAdvance(true)}>
+                {type === 'expense' ? "J'avance (on me doit)" : "On m'avance (je dois)"}
+              </button>
+              <button type="button" className={!advance ? 'active' : ''} aria-pressed={!advance} onClick={() => setAdvance(false)}>
+                {type === 'expense' ? 'Je rembourse quelqu’un' : 'On me rembourse'}
+              </button>
+            </div>
+            <label className="field">
+              <span>{isDebt ? (type === 'expense' ? 'Qui doit te rembourser ?' : 'Qui dois-tu rembourser ?') : 'Personne (facultatif)'}</span>
+              <input type="text" maxLength={40} placeholder="Ex. Yossi" value={person}
+                onChange={(e) => { setPerson(e.target.value); setError('') }} />
+            </label>
+            {isDebt && (
+              <p className="hint no-margin">
+                {tx?.debt === 'settled'
+                  ? '✓ Déjà remboursé.'
+                  : type === 'expense'
+                    ? 'Apparaîtra dans « Remboursements » sur l’accueil jusqu’à ce que tu le marques comme remboursé.'
+                    : 'Apparaîtra dans « Remboursements » sur l’accueil jusqu’à ce que tu l’aies remboursé.'}
+              </p>
+            )}
+          </div>
+        )}
+
         <label className="field">
           <span>{isRule ? 'Première échéance (puis chaque mois ce jour-là)' : 'Date'}</span>
           <input type="date" min="2000-01-01" max="2100-12-31" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -114,7 +156,7 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
             value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
 
-        {!isRule && !item && (
+        {!isRule && !item && !isDebt && (
           <label className="check">
             <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
             <span>Répéter chaque mois</span>

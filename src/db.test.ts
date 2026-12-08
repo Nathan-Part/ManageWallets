@@ -31,7 +31,7 @@ describe('sanitizeBackup', () => {
     const b = sanitizeBackup(valid)
     expect(b.transactions).toEqual(valid.transactions)
     expect(b.recurring).toEqual(valid.recurring)
-    expect(b.categories).toEqual(valid.categories)
+    expect(b.categories.slice(0, 2)).toEqual(valid.categories)
     expect(b.currency).toBe('ILS')
   })
 
@@ -90,6 +90,20 @@ describe('sanitizeBackup', () => {
     expect(b.transactions.map((t) => t.currency)).toEqual(['ILS', 'ILS'])
     const old = sanitizeBackup({ ...valid, currency: undefined, transactions: [tx] })
     expect(old.transactions[0].currency).toBe('EUR')
+  })
+
+  it('garde les infos de remboursement et ajoute les catégories Remboursement', () => {
+    const b = sanitizeBackup({
+      ...valid,
+      transactions: [
+        { ...valid.transactions[0], categoryId: 'c-remb-d', person: '  Yossi ', debt: 'open' },
+        { ...valid.transactions[0], id: 'a2', person: 'x'.repeat(100), debt: 'peut-être' },
+      ],
+    })
+    expect(b.transactions[0]).toMatchObject({ person: 'Yossi', debt: 'open' })
+    expect(b.transactions[1].person).toHaveLength(40)
+    expect(b.transactions[1]).not.toHaveProperty('debt')
+    expect(b.categories.map((c) => c.id)).toEqual(expect.arrayContaining(['c-remb-d', 'c-remb']))
   })
 
   it('garde au moins une catégorie de chaque type', () => {

@@ -374,3 +374,21 @@ button.row:active, .row-btn:active { background: var(--surface-2); }
 .fx-rate { font-size: 16px; font-variant-numeric: tabular-nums; }
 .fx-warning { font-size: 13px; color: var(--text); background: var(--negative-soft); border-radius: 14px; padding: 10px 14px; line-height: 1.4; }
 .link:disabled { opacity: 0.5; }
+
+/* Saisie : devise modifiable directement dans le champ du montant */
+.amount-input { flex: 1; min-width: 0; display: flex; }
+.currency-toggle {
+  display: inline-flex; align-items: baseline; gap: 6px; flex: none; color: inherit;
+  padding: 4px 10px; border-radius: 12px; background: var(--surface-2);
+}
+.currency-toggle small { font-size: 12px; font-weight: 700; color: var(--text-3); letter-spacing: 0; }
+.currency-toggle:active { transform: scale(0.96); }
+
+/* Remboursements */
+.refund-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px; background: var(--accent-soft); }
+.debt-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.debt-totals .tile { display: flex; flex-direction: column; gap: 2px; }
+.debt-totals .tile span { font-size: 13px; color: var(--text-2); font-weight: 600; }
+.debt-totals .tile .equiv { font-size: 12px; color: var(--text-3); }
+.debt-row { padding-right: 10px; }
+.btn.small { flex: none; min-height: 36px; padding: 6px 12px; font-size: 13px; border-radius: 12px; background: var(--positive-soft); color: var(--positive); }

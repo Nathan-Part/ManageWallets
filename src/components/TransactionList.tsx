@@ -5,7 +5,7 @@ import { formatMoney } from '../lib/money'
 import { useCurrency, useRate } from '../hooks'
 
 export function TxRow({ tx, cat, onClick }: { tx: Transaction; cat?: Category; onClick: () => void }) {
-  const title = tx.note || cat?.name || 'Sans catégorie'
+  const title = tx.note || tx.person || cat?.name || 'Sans catégorie'
   const view = useCurrency()
   const converted = tx.currency === view ? null : convert(tx.amount, tx.currency, view, useRate())
   return (
@@ -14,8 +14,11 @@ export function TxRow({ tx, cat, onClick }: { tx: Transaction; cat?: Category; o
       <span className="row-main">
         <span className="row-title">{title}</span>
         <span className="row-sub">
-          {cat?.name ?? 'Sans catégorie'}
-          {tx.recurringId && ' · 🔁 récurrent'}
+          {tx.debt === 'open'
+            ? (tx.type === 'expense' ? `🫴 ${tx.note ? `${tx.person} ` : ''}te doit` : `🤲 tu dois${tx.note ? ` à ${tx.person}` : ''}`)
+            : tx.debt === 'settled'
+              ? `✓ remboursé${tx.note ? ` · ${tx.person}` : ''}`
+              : <>{cat?.name ?? 'Sans catégorie'}{tx.recurringId && ' · 🔁 récurrent'}{tx.person && tx.note && ` · ${tx.person}`}</>}
         </span>
       </span>
       <span className="amount-col">

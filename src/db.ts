@@ -23,7 +23,19 @@ export interface Transaction {
   date: string
   note: string
   recurringId?: string
+  /** Personne concernée par un remboursement. */
+  person?: string
+  /**
+   * Remboursement en attente ('open') ou réglé ('settled').
+   * Dépense = tu as avancé de l'argent, la personne te doit ; revenu = on t'a avancé, tu dois rembourser.
+   */
+  debt?: DebtStatus
 }
+
+export type DebtStatus = 'open' | 'settled'
+/** Catégories « Remboursement » (une de dépense, une de revenu). */
+export const REFUND_CATEGORY: Record<TxType, string> = { expense: 'c-remb-d', income: 'c-remb' }
+export const isRefundCategory = (id: string) => id === REFUND_CATEGORY.expense || id === REFUND_CATEGORY.income
 
 export interface Recurring {
   id: string
@@ -57,6 +69,13 @@ class WalletDB extends Dexie {
       await tx.table('transactions').toCollection().modify((t: Partial<Transaction>) => { if (!isCurrency(t.currency)) t.currency = c })
       await tx.table('recurring').toCollection().modify((r: Partial<Recurring>) => { if (!isCurrency(r.currency)) r.currency = c })
     })
+    // v3 : catégorie « Remboursement » côté dépenses (et côté revenus si elle a été supprimée).
+    this.version(3).stores({}).upgrade(async (tx) => {
+      const cats = tx.table('categories')
+      for (const id of Object.values(REFUND_CATEGORY)) {
+        if (!(await cats.get(id))) await cats.add(DEFAULT_CATEGORIES.find((c) => c.id === id)!)
+      }
+    })
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(DEFAULT_CATEGORIES)
     })
@@ -74,6 +93,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   cat('c-sante', 'Santé', '💊', 'expense'),
   cat('c-shopping', 'Shopping', '🛍️', 'expense'),
   cat('c-loisirs', 'Loisirs', '🎮', 'expense'),
+  cat('c-remb-d', 'Remboursement', '🤝', 'expense'),
   cat('c-autre-d', 'Autre', '📦', 'expense'),
   cat('c-salaire', 'Salaire', '💼', 'income'),
   cat('c-freelance', 'Freelance', '💻', 'income'),
@@ -170,6 +190,10 @@ export function sanitizeBackup(data: unknown): Pick<Backup, 'currency' | 'transa
     }),
     IMPORT_LIMITS.categories,
   )
+  // Les catégories « Remboursement » sont toujours présentes (suivi des remboursements).
+  for (const id of Object.values(REFUND_CATEGORY)) {
+    if (!categories.some((c) => c.id === id)) categories.push(DEFAULT_CATEGORIES.find((c) => c.id === id)!)
+  }
   // Chaque type garde au moins une catégorie, sinon plus rien ne pourrait être saisi.
   for (const type of ['expense', 'income'] as const) {
     if (!categories.some((c) => c.type === type)) categories.push(...DEFAULT_CATEGORIES.filter((c) => c.type === type && !categories.some((x) => x.id === c.id)))
@@ -192,11 +216,29 @@ export function sanitizeBackup(data: unknown): Pick<Backup, 'currency' | 'transa
       return [{
         id: t.id, type: t.type, amount: t.amount, currency: cur(t.currency), categoryId: t.categoryId, note: str(t.note, 80), date: t.date,
         ...(isId(t.recurringId) ? { recurringId: t.recurringId } : {}),
+        ...(str(t.person, 40).trim() ? { person: str(t.person, 40).trim() } : {}),
+        ...(t.debt === 'open' || t.debt === 'settled' ? { debt: t.debt } : {}),
       }]
     }),
     IMPORT_LIMITS.transactions,
   )
   return { currency: isCurrency(data.currency) ? data.currency : undefined, transactions, categories, recurring }
+}
+
+/**
+ * Marque un remboursement comme réglé et enregistre l'opération inverse (aujourd'hui, même devise),
+ * pour que le solde reflète l'argent rendu ou reçu.
+ */
+export async function settleDebt(tx: Transaction, date = todayISO()): Promise<void> {
+  const type: TxType = tx.type === 'expense' ? 'income' : 'expense'
+  const who = tx.person ?? 'quelqu’un'
+  await db.transaction('rw', db.transactions, async () => {
+    await db.transactions.update(tx.id, { debt: 'settled' })
+    await db.transactions.add({
+      id: newId(), type, amount: tx.amount, currency: tx.currency, categoryId: REFUND_CATEGORY[type], date,
+      note: type === 'income' ? `Remboursé par ${who}` : `Remboursé à ${who}`, person: tx.person,
+    })
+  })
 }
 
 /** Remplace toutes les données par celles de la sauvegarde (vérifiée au préalable). */
