@@ -1,18 +1,16 @@
 import type { Transaction } from '../db'
 import { MonthSwitcher } from '../components/MonthSwitcher'
 import { TransactionList } from '../components/TransactionList'
-import { CurrencySwitch, PaceCard } from '../components/Insights'
+import { CurrencySwitch } from '../components/Insights'
 import { totals, useCategories, useMonthTransactions } from '../hooks'
-import { monthOf, todayISO } from '../lib/dates'
 import { formatMoney } from '../lib/money'
 
-export function Home({ month, setMonth, onEdit, onSeeAll, onAdd, onSetup }: {
+export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
   month: string
   setMonth: (m: string) => void
   onEdit: (tx: Transaction) => void
   onSeeAll: () => void
   onAdd: () => void
-  onSetup: () => void
 }) {
   const txs = useMonthTransactions(month)
   const cats = useCategories()
@@ -53,8 +51,6 @@ export function Home({ month, setMonth, onEdit, onSeeAll, onAdd, onSetup }: {
           </span>
         )}
       </section>
-
-      {month === monthOf(todayISO()) && <PaceCard onSetup={onSetup} />}
 
       <div className="section-head">
         <h2>Dernières opérations</h2>

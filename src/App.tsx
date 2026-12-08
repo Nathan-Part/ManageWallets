@@ -45,8 +45,7 @@ export default function App() {
       <main className="page" key={currency}>
         {tab === 'home' && (
           <Home month={month} setMonth={setMonth} onAdd={add} onSeeAll={() => setTab('list')}
-            onEdit={(item) => setEntry({ kind: 'tx', item })}
-            onSetup={() => { setTab('more'); window.scrollTo(0, 0) }} />
+            onEdit={(item) => setEntry({ kind: 'tx', item })} />
         )}
         {tab === 'list' && <Transactions month={month} setMonth={setMonth} onEdit={(item) => setEntry({ kind: 'tx', item })} />}
         {tab === 'stats' && <Stats month={month} setMonth={setMonth} />}

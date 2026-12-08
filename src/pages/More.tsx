@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type ReactNode } from 'react'
 import { IMPORT_LIMITS, db, exportBackup, importBackup, newId, type Category, type Recurring, type TxType } from '../db'
 import { Sheet } from '../components/Sheet'
-import { CurrencySwitch } from '../components/Insights'
+import { CurrencySwitch, PaceCard } from '../components/Insights'
 import { useBudgetSettings, useCategories, useCurrency } from '../hooks'
 import { setBudgetSettings } from '../lib/budget'
 import { todayISO } from '../lib/dates'
@@ -107,6 +107,9 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
         </section>
       ))}
 
+      <div className="section-head"><h2>Rythme de dépense</h2></div>
+      <PaceCard onSetup={() => document.getElementById('budget-settings')?.scrollIntoView({ behavior: 'smooth' })} />
+
       <div className="section-head"><h2>Sauvegarde</h2></div>
       <div className="card pad">
         <p className="hint no-margin">
@@ -148,10 +151,10 @@ function BudgetSettings() {
 
   return (
     <>
-      <div className="section-head"><h2>Budget & alerte</h2></div>
+      <div className="section-head" id="budget-settings"><h2>Budget & alerte</h2></div>
       <div className="card pad">
         <p className="hint no-margin">
-          Comme une jauge qui se recharge à date fixe : l'accueil te prévient si, à ton rythme actuel, tu vas tout
+          Comme une jauge qui se recharge à date fixe : la carte « Rythme de dépense » ci-dessous te prévient si, à ton rythme actuel, tu vas tout
           dépenser avant la réinitialisation. Laisse vide pour utiliser tes revenus de la période comme budget.
         </p>
         <form className="field-row" onSubmit={(e) => { e.preventDefault(); save() }}>
