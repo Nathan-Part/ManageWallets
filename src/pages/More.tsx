@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type ReactNode } from 'react'
 import { IMPORT_LIMITS, db, exportBackup, importBackup, newId, type Category, type Recurring, type TxType } from '../db'
 import { Sheet } from '../components/Sheet'
-import { CurrencySwitch, Equiv, PaceCard } from '../components/Insights'
+import { CurrencySwitch, PaceCard } from '../components/Insights'
 import { useBudgetSettings, useCategories, useCurrency, useFx, useInCurrency } from '../hooks'
 import { RATE_MAX, RATE_MIN, refreshRate, setManualRate } from '../lib/fx'
 import { setBudgetSettings } from '../lib/budget'
@@ -47,8 +47,8 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
       <div className="section-head"><h2>Afficher en</h2></div>
       <CurrencySwitch />
       <p className="hint">
-        Chaque opération garde sa devise d'origine. Les totaux additionnent tes € et tes ₪ après conversion dans la
-        devise choisie ici, avec l'équivalent dans l'autre devise en petit.
+        Chaque opération s'affiche dans sa devise d'origine (100 € reste 100 €). Les totaux, eux, additionnent tes € et
+        tes ₪ après conversion dans la devise choisie ici.
       </p>
 
       <FxSettings />
@@ -87,7 +87,7 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
               )
             })}
           </div>
-          <p className="hint">Solde récurrent : {monthly < 0 ? '−' : '+'}{formatMoney(Math.abs(monthly))} / mois <Equiv cents={monthly} signed /></p>
+          <p className="hint">Solde récurrent : {monthly < 0 ? '−' : '+'}{formatMoney(Math.abs(monthly))} / mois</p>
         </>
       ) : (
         <p className="hint">Salaire, loyer, abonnements… ajoutés automatiquement chaque mois.</p>

@@ -1,10 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useId, useState } from 'react'
 import { db, newId, type Goal } from '../db'
-import { useInCurrency, useRate, useRules, useTransactionsBetween } from '../hooks'
+import { useInCurrency, useRules, useTransactionsBetween } from '../hooks'
 import { computeProfitability, daysBetween } from '../lib/budget'
 import { addMonths, monthLabel, monthOf, todayISO } from '../lib/dates'
-import { convert, otherCurrency } from '../lib/fx'
 import { goalPlan } from '../lib/goals'
 import { centsToInput, currencySymbol, formatMoney, getCurrency, parseAmount, type Currency } from '../lib/money'
 import { Sheet } from './Sheet'
@@ -110,7 +109,6 @@ function GoalSheet({ goal, startEditing, onClose }: { goal?: Goal; startEditing?
 
 function GoalDetail({ goal, onEdit, onDeleted }: { goal: Goal; onEdit: () => void; onDeleted: () => void }) {
   const today = todayISO()
-  const rate = useRate()
   // Marge mensuelle (revenus - dépenses moyennes), ramenée dans la devise de l'objectif.
   const txs = useInCurrency(useTransactionsBetween(`${addMonths(monthOf(today), -3)}-01`, today), goal.currency)
   const rules = useInCurrency(useRules(), goal.currency)
@@ -119,8 +117,6 @@ function GoalDetail({ goal, onEdit, onDeleted }: { goal: Goal; onEdit: () => voi
   if (!txs || !rules) return null
   const margin = computeProfitability({ today, txs: txs.items, rules: rules.items }).margin
   const p = goalPlan(goal, today, margin)
-  const other = otherCurrency(goal.currency)
-  const remainingOther = convert(p.remaining, goal.currency, other, rate)
 
   async function move(sign: 1 | -1, value?: number) {
     const cents = value ?? parseAmount(amount)
@@ -157,7 +153,6 @@ function GoalDetail({ goal, onEdit, onDeleted }: { goal: Goal; onEdit: () => voi
           <div className="goal-missing">
             <span>Il te manque</span>
             <b>{formatMoney(p.remaining, goal.currency)}</b>
-            {remainingOther !== null && <small>≈ {formatMoney(remainingOther, other)}</small>}
           </div>
 
           <ul className="goal-plan">

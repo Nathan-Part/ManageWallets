@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, settleDebt, type Transaction } from '../db'
 import { useInCurrency } from '../hooks'
 import { formatMoney } from '../lib/money'
-import { Equiv, SkippedNotice } from './Insights'
+import { SkippedNotice } from './Insights'
 
 /** Remboursements en attente : qui te doit de l'argent, à qui tu en dois. */
 export function DebtsCard({ onEdit }: { onEdit: (tx: Transaction) => void }) {
@@ -42,8 +42,8 @@ export function DebtsCard({ onEdit }: { onEdit: (tx: Transaction) => void }) {
     <>
       <div className="section-head"><h2>Remboursements</h2></div>
       <div className="debt-totals">
-        <div className="card tile"><span>On te doit</span><b className="amount income">{formatMoney(sum('expense'))}</b><Equiv cents={sum('expense')} /></div>
-        <div className="card tile"><span>Tu dois</span><b className="amount expense">{formatMoney(sum('income'))}</b><Equiv cents={sum('income')} /></div>
+        <div className="card tile"><span>On te doit</span><b className="amount income">{formatMoney(sum('expense'))}</b></div>
+        <div className="card tile"><span>Tu dois</span><b className="amount expense">{formatMoney(sum('income'))}</b></div>
       </div>
       {owedToMe.length > 0 && (<><h3 className="group-title">Ils te doivent</h3><div className="card list">{owedToMe.map(row)}</div></>)}
       {iOwe.length > 0 && (<><h3 className="group-title">Tu dois rembourser</h3><div className="card list">{iOwe.map(row)}</div></>)}

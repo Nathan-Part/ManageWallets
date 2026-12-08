@@ -17,22 +17,6 @@ function inDays(today: string, date: string) {
   return n <= 0 ? "aujourd'hui" : n === 1 ? 'demain' : `dans ${n} jours`
 }
 
-/** Équivalent d'un montant (dans la devise affichée) dans l'autre devise : « ≈ 34,00 € ». */
-export function Equiv({ cents, exact, className = 'equiv', signed = false }: {
-  cents: number
-  /** Montant déjà calculé dans l'autre devise (évite les écarts d'arrondi d'un aller-retour). */
-  exact?: number
-  className?: string
-  signed?: boolean
-}) {
-  const currency = useCurrency()
-  const rate = useRate()
-  const other = otherCurrency(currency)
-  const v = rate ? exact ?? convert(cents, currency, other, rate) : null
-  if (v === null) return null
-  return <span className={className}>≈ {signed ? formatSigned(v, false, other) : formatMoney(Math.abs(v), other)}</span>
-}
-
 /** Avertit quand des montants dans l'autre devise n'ont pas pu être convertis (aucun taux connu). */
 export function SkippedNotice({ count }: { count: number }) {
   if (!count) return null
@@ -122,7 +106,7 @@ export function PaceCard({ onSetup }: { onSetup: () => void }) {
         <i className="pace-marker" style={{ left: `${time}%` }} />
       </div>
       <div className="pace-legend">
-        <span>{formatMoney(p.spent)} dépensés <Equiv cents={p.spent} /></span>
+        <span>{formatMoney(p.spent)} dépensés</span>
         <span>sur {formatMoney(p.budget)}{p.budgetSource === 'income' ? ' (tes revenus)' : ''}</span>
       </div>
       <SkippedNotice count={txs.skipped} />
@@ -155,7 +139,7 @@ export function ProfitCard() {
     <section className="card profit">
       <h2 className="card-title">Pour être rentable</h2>
       <p className="profit-need">
-        Tu dois gagner au moins <b>{formatMoney(p.need)}</b> par mois <Equiv cents={p.need} />
+        Tu dois gagner au moins <b>{formatMoney(p.need)}</b> par mois
       </p>
       <p className="hint no-margin">soit {formatMoney(Math.ceil(p.need / 4.33))} / semaine · {formatMoney(Math.ceil(p.need / 30))} / jour · {period}</p>
       <ul className="profit-rows">
