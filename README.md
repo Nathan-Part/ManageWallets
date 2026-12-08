@@ -34,6 +34,7 @@ Log income and expenses in seconds, automate recurring payments, and see where y
 - **Clear colour coding**: expenses in red, income in green, everywhere.
 - **Euro (€) and Israeli Shekel (₪) together**: every transaction and recurring rule keeps its original currency. Totals add both currencies after converting them into the currency you display, with the equivalent in the other currency on a small line underneath (e.g. "600 ₪ ≈ 155 €"), in both directions. Each transaction in the other currency also shows its converted amount.
 - **Currency right in the amount field**: tap the € / ₪ symbol inside the amount to switch the currency of that transaction, whatever currency is displayed.
+- **Savings goals**: add something you want to buy (name, emoji, price, money already set aside, optional date). The home screen shows a compact, swipeable row of cards with a progress ring. Opening a goal shows how much is missing (in both currencies), how much to set aside per month and per week to reach it by the date, what share of your monthly savings that represents, and when you can afford it at your current pace. Add or withdraw money in one tap.
 - **Refunds (IOUs)**: a "Remboursement" category for expenses and income. Mark an expense as money you advanced ("they owe me") or an income as money advanced to you ("I owe"), with the person's name. The home screen lists who owes you and whom you owe, with totals in both currencies; **Remboursé ✓** marks it as settled and records the reverse transaction so your balance stays right.
 - **Exchange rate, safely**: the official European Central Bank rate is downloaded automatically (at most every 6 hours) from the free, keyless Frankfurter API. No API key or secret exists in the code, so the public repository exposes nothing; only the rate is downloaded, no personal data is sent, the request carries no cookie or referrer, and the response is strictly validated (plausible range, size cap). The Content Security Policy allows only that API as an external connection. You can also type a manual rate, and the app keeps working offline with the last known rate.
 - **Budget pace alert**: like a usage meter that refills on a fixed date, a card in the **Plus** tab warns you when, at your current pace, you will run out of budget before it starts over ("if you keep this up, you will have no budget left from Thursday, but your new budget only starts on Friday 1 January"), with the daily amount you can still spend. Fixed charges (rent, subscriptions) are reserved up front and only one-off spending is extrapolated, so rent on the 1st does not trigger a false alarm. The budget is either an amount you set per currency or your income for the period, and the reset day is configurable (e.g. payday).
@@ -122,7 +123,7 @@ src/
 ├── main.tsx             # Entry point: install screen on phones, anti-framing
 ├── install.tsx          # "Install the app" screen
 ├── App.tsx              # App shell, tab navigation, recurring sync
-├── db.ts                # Dexie schema, default categories, backup/restore and validation
+├── db.ts                # Dexie schema (transactions, categories, recurring rules, goals), backup/restore and validation
 ├── db.test.ts           # Backup validation tests
 ├── hooks.ts             # Live-query hooks and totals
 ├── lib/
@@ -131,6 +132,7 @@ src/
 │   ├── recurring.ts     # Pure scheduling logic for recurring rules
 │   ├── budget.ts        # Budget period, spending-pace alert and break-even maths
 │   ├── fx.ts            # € ↔ ₪ exchange rate (download, validation, conversion)
+│   ├── goals.ts         # Savings goal plan (monthly effort, estimated date)
 │   └── lib.test.ts      # Unit tests
 ├── components/          # Bottom sheet, entry form, lists, charts
 └── pages/               # Home, Transactions, Stats, More

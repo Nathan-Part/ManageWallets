@@ -50,10 +50,26 @@ export interface Recurring {
   active: boolean
 }
 
+/** Objectif d'épargne (achat à financer). L'argent mis de côté n'est pas une opération. */
+export interface Goal {
+  id: string
+  name: string
+  icon: string
+  /** Prix visé, en centimes. */
+  target: number
+  /** Déjà mis de côté, en centimes. */
+  saved: number
+  currency: Currency
+  /** Date souhaitée (facultative). */
+  deadline?: string
+  createdAt: string
+}
+
 class WalletDB extends Dexie {
   transactions!: Table<Transaction, string>
   categories!: Table<Category, string>
   recurring!: Table<Recurring, string>
+  goals!: Table<Goal, string>
 
   constructor() {
     super('managewallets')
@@ -76,6 +92,8 @@ class WalletDB extends Dexie {
         if (!(await cats.get(id))) await cats.add(DEFAULT_CATEGORIES.find((c) => c.id === id)!)
       }
     })
+    // v4 : objectifs d'épargne.
+    this.version(4).stores({ goals: 'id' })
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(DEFAULT_CATEGORIES)
     })
@@ -135,19 +153,21 @@ export interface Backup {
   transactions: Transaction[]
   categories: Category[]
   recurring: Recurring[]
+  goals?: Goal[]
 }
 
 export async function exportBackup(): Promise<Backup> {
-  const [transactions, categories, recurring] = await Promise.all([
+  const [transactions, categories, recurring, goals] = await Promise.all([
     db.transactions.toArray(),
     db.categories.toArray(),
     db.recurring.toArray(),
+    db.goals.toArray(),
   ])
-  return { app: 'managewallets', version: 1, exportedAt: new Date().toISOString(), currency: getCurrency(), transactions, categories, recurring }
+  return { app: 'managewallets', version: 1, exportedAt: new Date().toISOString(), currency: getCurrency(), transactions, categories, recurring, goals }
 }
 
 // Limites d'une sauvegarde : un fichier piégé ne doit pas pouvoir bloquer l'app ni saturer le stockage.
-export const IMPORT_LIMITS = { bytes: 10 * 1024 * 1024, transactions: 100_000, categories: 200, recurring: 200 }
+export const IMPORT_LIMITS = { bytes: 10 * 1024 * 1024, transactions: 100_000, categories: 200, recurring: 200, goals: 50 }
 /** Plus gros montant accepté : 1 milliard, en centimes. */
 const MAX_CENTS = 100_000_000_000
 
@@ -174,7 +194,7 @@ function unique<T extends { id: string }>(list: T[], max: number): T[] {
 }
 
 /** Vérifie et nettoie une sauvegarde champ par champ. Les enregistrements invalides sont ignorés. */
-export function sanitizeBackup(data: unknown): Pick<Backup, 'currency' | 'transactions' | 'categories' | 'recurring'> {
+export function sanitizeBackup(data: unknown): Required<Pick<Backup, 'transactions' | 'categories' | 'recurring' | 'goals'>> & Pick<Backup, 'currency'> {
   if (!isObj(data) || data.app !== 'managewallets' || !Array.isArray(data.transactions)
     || !Array.isArray(data.categories) || !Array.isArray(data.recurring)) {
     throw new Error('Fichier de sauvegarde invalide')
@@ -222,7 +242,20 @@ export function sanitizeBackup(data: unknown): Pick<Backup, 'currency' | 'transa
     }),
     IMPORT_LIMITS.transactions,
   )
-  return { currency: isCurrency(data.currency) ? data.currency : undefined, transactions, categories, recurring }
+  // Objectifs : facultatifs (absents des anciennes sauvegardes).
+  const goals = unique(
+    (Array.isArray(data.goals) ? data.goals : []).filter(isObj).flatMap((g): Goal[] => {
+      const name = str(g.name, 40).trim()
+      const saved = g.saved === 0 ? 0 : isCents(g.saved) ? g.saved : null
+      if (!isId(g.id) || !name || !isCents(g.target) || saved === null || !isValidDate(g.createdAt)) return []
+      return [{
+        id: g.id, name, icon: str(g.icon, 8).trim() || '🎯', target: g.target, saved, currency: cur(g.currency),
+        ...(isValidDate(g.deadline) ? { deadline: g.deadline } : {}), createdAt: g.createdAt,
+      }]
+    }),
+    IMPORT_LIMITS.goals,
+  )
+  return { currency: isCurrency(data.currency) ? data.currency : undefined, transactions, categories, recurring, goals }
 }
 
 /**
@@ -244,11 +277,12 @@ export async function settleDebt(tx: Transaction, date = todayISO()): Promise<vo
 /** Remplace toutes les données par celles de la sauvegarde (vérifiée au préalable). */
 export async function importBackup(data: unknown): Promise<void> {
   const b = sanitizeBackup(data)
-  await db.transaction('rw', db.transactions, db.categories, db.recurring, async () => {
-    await Promise.all([db.transactions.clear(), db.categories.clear(), db.recurring.clear()])
+  await db.transaction('rw', [db.transactions, db.categories, db.recurring, db.goals], async () => {
+    await Promise.all([db.transactions.clear(), db.categories.clear(), db.recurring.clear(), db.goals.clear()])
     await db.categories.bulkAdd(b.categories)
     await db.transactions.bulkAdd(b.transactions)
     await db.recurring.bulkAdd(b.recurring)
+    await db.goals.bulkAdd(b.goals)
   })
   setCurrency(b.currency)
 }

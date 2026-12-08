@@ -106,6 +106,18 @@ describe('sanitizeBackup', () => {
     expect(b.categories.map((c) => c.id)).toEqual(expect.arrayContaining(['c-remb-d', 'c-remb']))
   })
 
+  it('importe les objectifs valides et ignore les autres', () => {
+    const g = { id: 'g1', name: 'iPhone', icon: '📱', target: 120000, saved: 0, currency: 'EUR', deadline: '2027-06-01', createdAt: '2026-12-08' }
+    const b = sanitizeBackup({
+      ...valid,
+      goals: [g, { ...g, id: 'g2', target: -1 }, { ...g, id: 'g3', name: '' }, { ...g, id: 'g4', saved: 'x' }, { ...g, id: 'g5', deadline: 'jamais' }],
+    })
+    expect(b.goals.map((x) => x.id)).toEqual(['g1', 'g5'])
+    expect(b.goals[0]).toEqual(g)
+    expect(b.goals[1]).not.toHaveProperty('deadline')
+    expect(sanitizeBackup(valid).goals).toEqual([])
+  })
+
   it('garde au moins une catégorie de chaque type', () => {
     const b = sanitizeBackup({ ...valid, categories: [] })
     expect(b.categories.some((c) => c.type === 'expense')).toBe(true)
