@@ -25,6 +25,8 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
   const [advance, setAdvance] = useState(tx ? tx.debt !== undefined : true)
   const [person, setPerson] = useState(tx?.person ?? '')
   const [error, setError] = useState('')
+  // Création rapide d'une catégorie sans quitter le formulaire.
+  const [newCat, setNewCat] = useState<{ name: string; icon: string } | null>(null)
 
   const categories = useLiveQuery(() => db.categories.where('type').equals(type).toArray(), [type]) ?? []
   const selected = categories.find((c) => c.id === categoryId)?.id ?? categories[0]?.id
@@ -67,6 +69,18 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
       if (recurringId) await generateRecurring()
     }
     onClose()
+  }
+
+  async function addCategory() {
+    if (!newCat) return
+    const name = newCat.name.trim()
+    if (!name) return setError('Donne un nom à la catégorie')
+    if (categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) return setError('Cette catégorie existe déjà')
+    const id = newId()
+    await db.categories.add({ id, name, icon: newCat.icon.trim() || '🏷️', type })
+    setCategoryId(id)
+    setNewCat(null)
+    setError('')
   }
 
   async function remove() {
@@ -117,7 +131,23 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
               <span aria-hidden>{c.icon}</span> {c.name}
             </button>
           ))}
+          {!newCat && (
+            <button type="button" className="chip add-chip" onClick={() => { setNewCat({ name: '', icon: '🏷️' }); setError('') }}>
+              + Nouvelle
+            </button>
+          )}
         </div>
+        {newCat && (
+          <div className="new-cat" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addCategory() } }}>
+            <input className="new-cat-icon" aria-label="Icône" maxLength={4} value={newCat.icon}
+              onFocus={(e) => e.target.select()} onChange={(e) => setNewCat({ ...newCat, icon: e.target.value })} />
+            <input className="new-cat-name" aria-label={`Nom de la catégorie de ${type === 'expense' ? 'dépense' : 'revenu'}`}
+              placeholder={type === 'expense' ? 'Ex. Animaux' : 'Ex. Prime'} maxLength={30} autoFocus value={newCat.name}
+              onChange={(e) => { setNewCat({ ...newCat, name: e.target.value }); setError('') }} />
+            <button type="button" className="btn primary small-btn" onClick={() => void addCategory()}>Ajouter</button>
+            <button type="button" className="icon-btn" aria-label="Annuler" onClick={() => { setNewCat(null); setError('') }}>✕</button>
+          </div>
+        )}
 
         {refund && (
           <div className="refund-box">

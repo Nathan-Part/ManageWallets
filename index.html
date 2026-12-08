@@ -13,6 +13,12 @@
     <title>ManageWallets</title>
   </head>
   <body>
+    <!-- Écran de lancement : affiché dès le premier rendu, retiré en fondu quand l'app est prête (src/splash.ts). -->
+    <div id="splash" aria-hidden="true">
+      <div class="splash-logo"><img src="./icon.svg" alt="" width="92" height="92" /></div>
+      <div class="splash-name">ManageWallets</div>
+      <div class="splash-bar"><span></span></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

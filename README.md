@@ -39,10 +39,11 @@ Log income and expenses in seconds, automate recurring payments, and see where y
 - **Exchange rate, safely**: the official European Central Bank rate is downloaded automatically (at most every 6 hours) from the free, keyless Frankfurter API. No API key or secret exists in the code, so the public repository exposes nothing; only the rate is downloaded, no personal data is sent, the request carries no cookie or referrer, and the response is strictly validated (plausible range, size cap). The Content Security Policy allows only that API as an external connection. You can also type a manual rate, and the app keeps working offline with the last known rate.
 - **Budget pace alert**: like a usage meter that refills on a fixed date, a card in the **Plus** tab warns you when, at your current pace, you will run out of budget before it starts over ("if you keep this up, you will have no budget left from Thursday, but your new budget only starts on Friday 1 January"), with the daily amount you can still spend. Fixed charges (rent, subscriptions) are reserved up front and only one-off spending is extrapolated, so rent on the 1st does not trigger a false alarm. The budget is either an amount you set per currency or your income for the period, and the reset day is configurable (e.g. payday).
 - **Break-even summary**: the Stats tab shows how much you need to earn per month (fixed charges plus your average everyday spending over the last 3 months), compares it with your income and tells you your monthly margin or shortfall.
-- **Custom categories** with emoji icons.
+- **Custom categories** with emoji icons, which can also be created on the spot from the new-transaction form (**+ Nouvelle**).
 - **Backup and restore** to a JSON file, so you can move to a new phone.
 - **Works offline** and installs to the home screen like a native app.
 - **App-only on phones**: on a phone the site asks you to install the app first, with step-by-step instructions (and a one-tap **Install** button on Android). On iPhone, the installed app and Safari keep separate data, so this prevents entering transactions in Safari and losing them later. If data was already saved in Safari, an **Export** button lets you move it into the installed app. Add `?test` to the URL to skip this screen during development.
+- **Animated launch screen**: the logo pops in with a glow and a loading bar while the app gets ready, then fades out (static HTML and CSS, so it shows from the very first frame; simplified when the system asks for reduced motion).
 - **Light and dark themes** that follow the system setting.
 
 > The interface is in French.
@@ -121,6 +122,7 @@ Open the live site, then:
 ```
 src/
 ├── main.tsx             # Entry point: install screen on phones, anti-framing
+├── splash.ts            # Hides the launch screen once the app is ready
 ├── install.tsx          # "Install the app" screen
 ├── App.tsx              # App shell, tab navigation, recurring sync
 ├── db.ts                # Dexie schema (transactions, categories, recurring rules, goals), backup/restore and validation

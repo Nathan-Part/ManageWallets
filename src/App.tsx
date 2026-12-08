@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { generateRecurring } from './db'
 import { refreshRate } from './lib/fx'
+import { hideSplash } from './splash'
 import { EntrySheet, type EntryTarget } from './components/EntrySheet'
 import { monthOf, todayISO } from './lib/dates'
 import { useCurrency } from './hooks'
@@ -27,11 +28,12 @@ export default function App() {
 
   useEffect(() => {
     const run = () => {
-      if (document.visibilityState !== 'visible') return
-      void generateRecurring()
+      if (document.visibilityState !== 'visible') return Promise.resolve()
       void refreshRate()
+      return generateRecurring().catch(() => {})
     }
-    run()
+    // L'app est prête une fois les opérations récurrentes du jour créées.
+    void run().finally(hideSplash)
     document.addEventListener('visibilitychange', run)
     return () => document.removeEventListener('visibilitychange', run)
   }, [])

@@ -4,11 +4,13 @@ import { registerSW } from 'virtual:pwa-register'
 import '@fontsource-variable/manrope'
 import App from './App'
 import { InstallScreen, installPlatform } from './install'
+import { hideSplash } from './splash'
 import './styles.css'
 
 // L'app refuse de s'afficher dans un cadre (iframe) d'un autre site (anti-clickjacking).
 const framed = window.top !== window.self
 if (framed) {
+  document.getElementById('splash')?.remove()
   try { window.top!.location.replace(window.location.href) } catch { /* navigation bloquée */ }
 } else {
   registerSW({ immediate: true })
@@ -18,6 +20,10 @@ if (framed) {
     // Demande au navigateur de ne pas purger les données locales.
     navigator.storage?.persist?.().catch(() => {})
   }
+
+  // Filet de sécurité : l'écran de lancement ne reste jamais affiché indéfiniment.
+  setTimeout(hideSplash, 4000)
+  if (platform) hideSplash()
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
