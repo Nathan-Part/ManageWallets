@@ -218,7 +218,7 @@ function BudgetSettings() {
       <div className="card pad">
         <p className="hint no-margin">
           Comme une jauge qui se recharge à date fixe : la carte « Rythme de dépense » ci-dessous te prévient si, à ton rythme actuel, tu vas tout
-          dépenser avant la réinitialisation. Laisse vide pour utiliser tes revenus de la période comme budget.
+          dépenser avant que ton budget reparte à zéro. Laisse vide pour utiliser tes revenus de la période comme budget.
         </p>
         <form className="field-row" onSubmit={(e) => { e.preventDefault(); save() }}>
           <label className="field grow">
@@ -229,7 +229,7 @@ function BudgetSettings() {
           <button type="submit" className="btn primary self-end">OK</button>
         </form>
         <label className="field">
-          <span>Réinitialisation le</span>
+          <span>Ton budget repart à zéro le</span>
           <select value={resetDay} onChange={(e) => setBudgetSettings({ resetDay: Number(e.target.value) })}>
             {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
               <option key={d} value={d}>{d === 1 ? '1er' : d} de chaque mois{d === 1 ? ' (début du mois)' : ''}</option>

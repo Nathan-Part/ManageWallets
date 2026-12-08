@@ -98,16 +98,16 @@ export function PaceCard({ onSetup }: { onSetup: () => void }) {
 
   let message: string
   if (p.level === 'danger') {
-    message = `Si tu continues comme ça, tu auras épuisé ton budget d'ici ${longDay(p.exhaustDate!)}, alors que la réinitialisation est ${reset}.`
+    message = `Si tu continues comme ça, tu n'auras plus de budget dès ${longDay(p.exhaustDate!)}, alors que ton nouveau budget ne commence que ${reset}.`
   } else if (p.level === 'over') {
     const over = p.fixed + p.variableSpent - p.budget
     message = p.spent > p.budget
-      ? `Tu as déjà dépensé ${formatMoney(p.spent - p.budget)} de plus que ton budget. Réinitialisation ${reset}.`
-      : `Avec les charges fixes encore à venir, tu dépasseras ton budget de ${formatMoney(over)}. Réinitialisation ${reset}.`
+      ? `Tu as déjà dépensé ${formatMoney(p.spent - p.budget)} de plus que ton budget. Il repart à zéro ${reset}.`
+      : `Avec les charges fixes encore à venir, tu dépasseras ton budget de ${formatMoney(over)}. Il repart à zéro ${reset}.`
   } else if (p.level === 'watch') {
-    message = `À ce rythme, tu finiras à ${Math.round((p.projected / p.budget) * 100)} % de ton budget. Réinitialisation ${reset}.`
+    message = `À ce rythme, tu auras utilisé ${Math.round((p.projected / p.budget) * 100)} % de ton budget quand il repartira à zéro, ${reset}.`
   } else {
-    message = `À ce rythme, il te restera environ ${formatMoney(p.budget - p.projected)} à la réinitialisation, ${reset}.`
+    message = `À ce rythme, il te restera environ ${formatMoney(p.budget - p.projected)} quand ton budget repartira à zéro, ${reset}.`
   }
 
   return (
