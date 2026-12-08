@@ -1,11 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useId, useState } from 'react'
 import { db, newId, type Goal } from '../db'
-import { useInCurrency, useRules, useTransactionsBetween } from '../hooks'
+import { useCurrency, useInCurrency, useRate, useRules, useTransactionsBetween } from '../hooks'
 import { computeProfitability, daysBetween } from '../lib/budget'
 import { addMonths, monthLabel, monthOf, todayISO } from '../lib/dates'
+import { convert } from '../lib/fx'
 import { goalPlan } from '../lib/goals'
 import { centsToInput, currencySymbol, formatMoney, getCurrency, parseAmount, type Currency } from '../lib/money'
+import { SkippedNotice } from './Insights'
 import { Sheet } from './Sheet'
 
 const ICONS = ['🎯', '📱', '💻', '🚗', '✈️', '🏠', '🎮', '⌚', '👟', '💍', '🎁', '🛋️']
@@ -41,23 +43,49 @@ function Ring({ pct, size, icon, done }: { pct: number; size: number; icon: stri
   )
 }
 
-/** Rangée compacte sur l'accueil : un appui ouvre le détail de l'objectif. */
-export function GoalsStrip() {
+/** Page « Objectifs » : résumé global puis grille des objectifs ; un appui ouvre le détail. */
+export function GoalsPage() {
   const goals = useLiveQuery(() => db.goals.toArray(), [])
+  const view = useCurrency()
+  const rate = useRate()
   const [open, setOpen] = useState<{ goal?: Goal; edit?: boolean } | null>(null)
   if (!goals) return null
   const today = todayISO()
   const sorted = [...goals].sort((a, b) => Number(a.saved >= a.target) - Number(b.saved >= b.target) || a.createdAt.localeCompare(b.createdAt))
+  // Totaux dans la devise affichée (objectifs en € et en ₪ convertis).
+  let saved = 0, target = 0, skipped = 0
+  for (const g of goals) {
+    const t = convert(g.target, g.currency, view, rate)
+    const s = convert(Math.min(g.saved, g.target), g.currency, view, rate)
+    if (t === null || s === null) skipped++
+    else { target += t; saved += s }
+  }
+  const pct = target ? (saved / target) * 100 : 0
+  const doneCount = goals.filter((g) => g.saved >= g.target).length
 
   return (
     <>
+      <div className="page-head">
+        <h1 className="page-title">Objectifs</h1>
+        {goals.length > 0 && <button className="btn primary small-btn" onClick={() => setOpen({ edit: true })}>+ Nouvel objectif</button>}
+      </div>
+
       {goals.length ? (
         <>
-          <div className="section-head">
-            <h2>Objectifs</h2>
-            <button className="link" onClick={() => setOpen({ edit: true })}>+ Ajouter</button>
-          </div>
-          <div className="goal-strip">
+          <section className="goals-summary">
+            <Ring pct={pct} size={84} icon="🎯" done={doneCount === goals.length} />
+            <div>
+              <span className="hero-label">Mis de côté au total</span>
+              <b className="goals-summary-value">{formatMoney(saved)}</b>
+              <span className="goals-summary-sub">
+                sur {formatMoney(target)} · {goals.length} objectif{goals.length > 1 ? 's' : ''}
+                {doneCount > 0 && ` · ${doneCount} atteint${doneCount > 1 ? 's' : ''} 🎉`}
+              </span>
+            </div>
+          </section>
+          <SkippedNotice count={skipped} />
+
+          <div className="goal-grid">
             {sorted.map((g) => {
               const p = goalPlan(g, today)
               return (
@@ -68,6 +96,7 @@ export function GoalsStrip() {
                   <span className="goal-sub">
                     {p.done ? '🎉 Atteint' : <>reste <b>{formatMoney(p.remaining, g.currency)}</b></>}
                   </span>
+                  {g.deadline && !p.done && <span className="goal-sub">d'ici le {shortDay(g.deadline)}</span>}
                   <span className="goal-pct">{Math.round(p.pct)} %</span>
                 </button>
               )
@@ -75,11 +104,12 @@ export function GoalsStrip() {
           </div>
         </>
       ) : (
-        <button className="goal-empty" onClick={() => setOpen({ edit: true })}>
-          <span aria-hidden>🎯</span>
-          <span><b>Un achat en tête ?</b> Crée un objectif et vois combien mettre de côté.</span>
-          <span className="chevron" aria-hidden>›</span>
-        </button>
+        <section className="goals-empty">
+          <span className="goals-empty-icon" aria-hidden>🎯</span>
+          <h2>Un achat en tête ?</h2>
+          <p>Ajoute ce que tu veux t'offrir : l'appli te dit combien mettre de côté chaque mois et quand tu pourras l'avoir.</p>
+          <button className="btn primary" onClick={() => setOpen({ edit: true })}>Créer mon premier objectif</button>
+        </section>
       )}
       {open && <GoalSheet goal={open.goal} startEditing={open.edit} onClose={() => setOpen(null)} />}
     </>
