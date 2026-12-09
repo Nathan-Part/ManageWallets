@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type ReactNode } from 'react'
-import { IMPORT_LIMITS, db, exportBackup, importBackup, newId, pastRecurringThisMonth, type Category, type Recurring, type TxType } from '../db'
+import { IMPORT_LIMITS, countedExpensesThisMonth, db, excludeTransactions, exportBackup, importBackup, newId, type Category, type Recurring, type Transaction, type TxType } from '../db'
 import { Sheet } from '../components/Sheet'
 import { CurrencySwitch, PaceCard } from '../components/Insights'
 import { useBudgetSettings, useCategories, useCurrency, useFx, useInCurrency } from '../hooks'
@@ -59,7 +59,7 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
         <h2>Opérations récurrentes</h2>
         <button className="link" onClick={() => onEditRule()}>+ Ajouter</button>
       </div>
-      <PastRecurringFix />
+      <AdjustBalance />
       {rules.length ? (
         <>
           <div className="card list">
@@ -134,39 +134,74 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
 }
 
 /**
- * Échéances récurrentes déjà passées ce mois-ci et comptées dans le solde (ex. abonnements ajoutés
- * après avoir été payés) : propose de ne plus les compter, pour que le solde colle au compte réel.
+ * « Ajuster mon solde » : choisir les dépenses du mois déjà payées avant de commencer à utiliser l'appli
+ * (abonnements, loyer…), pour ne plus les compter et que le solde corresponde au compte réel.
  */
-function PastRecurringFix() {
-  const past = useLiveQuery(() => pastRecurringThisMonth(), [])
-  const conv = useInCurrency(past)
+function AdjustBalance() {
+  const list = useLiveQuery(() => countedExpensesThisMonth(), [])
+  const [open, setOpen] = useState(false)
   const [done, setDone] = useState(0)
-  if (done) {
-    return <p className="hint fix-done" role="status">✓ {done} échéance{done > 1 ? 's' : ''} retirée{done > 1 ? 's' : ''} du solde (toujours visible{done > 1 ? 's' : ''} dans l'historique).</p>
-  }
-  if (!past?.length || !conv) return null
-  const total = conv.items.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0)
+  if (!list?.length && !done) return null
+  return (
+    <>
+      <button className="card adjust-card" onClick={() => { setOpen(true); setDone(0) }}>
+        <span className="adjust-ico" aria-hidden>⚖️</span>
+        <span className="adjust-text">
+          <b>Ton solde ne correspond pas à ton compte ?</b>
+          <span>{done
+            ? `✓ ${done} opération${done > 1 ? 's' : ''} retirée${done > 1 ? 's' : ''} du solde.`
+            : 'Retire les dépenses déjà payées avant de commencer (abonnements, loyer…).'}</span>
+        </span>
+        <span className="chevron" aria-hidden>›</span>
+      </button>
+      {open && list && <AdjustSheet list={list} onClose={(n) => { setOpen(false); if (n) setDone(n) }} />}
+    </>
+  )
+}
 
-  async function exclude() {
-    const ids = past!.map((t) => t.id)
-    await db.transaction('rw', db.transactions, async () => {
-      for (const id of ids) await db.transactions.update(id, { excluded: true })
-    })
-    setDone(ids.length)
+function AdjustSheet({ list, onClose }: { list: Transaction[]; onClose: (excluded: number) => void }) {
+  const cats = useCategories()
+  // Récurrences précochées : ce sont en général les abonnements déjà prélevés.
+  const [picked, setPicked] = useState(() => new Set(list.filter((t) => t.recurringId).map((t) => t.id)))
+  const sorted = [...list].sort((a, b) => Number(!!b.recurringId) - Number(!!a.recurringId) || a.date.localeCompare(b.date))
+  const chosen = useInCurrency(list.filter((t) => picked.has(t.id)))
+  const total = chosen?.items.reduce((s, t) => s + t.amount, 0) ?? 0
+  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
+
+  async function confirmPick() {
+    await excludeTransactions([...picked])
+    onClose(picked.size)
   }
 
   return (
-    <div className="card pad fix-card">
-      <p className="no-margin">
-        <b>{past.length} échéance{past.length > 1 ? 's' : ''} déjà passée{past.length > 1 ? 's' : ''} ce mois-ci</b> {past.length > 1 ? 'sont comptées' : 'est comptée'} dans
-        ton solde ({total < 0 ? '−' : '+'}{formatMoney(Math.abs(total))}).
-      </p>
-      <p className="hint no-margin">
-        Si tu les avais déjà payées avant de les ajouter, ton compte réel en tient déjà compte : ne les compte pas pour
-        que ton solde corresponde. Elles restent dans l'historique.
-      </p>
-      <button className="btn primary" onClick={() => void exclude()}>Ne pas les compter dans le solde</button>
-    </div>
+    <Sheet title="Ajuster mon solde" onClose={() => onClose(0)}>
+      <div className="form">
+        <p className="hint no-margin">
+          Coche les dépenses de ce mois que ton compte avait <b>déjà payées</b> avant que tu les ajoutes. Elles restent dans
+          l'historique mais ne seront plus comptées dans ton solde.
+        </p>
+        <div className="card list adjust-list">
+          {sorted.map((t) => {
+            const c = cats.get(t.categoryId)
+            return (
+              <label className="row adjust-row" key={t.id}>
+                <input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)} />
+                <span className="row-main">
+                  <span className="row-title">{t.note || c?.name || 'Sans catégorie'}</span>
+                  <span className="row-sub">{c?.icon} {t.date.split('-').reverse().slice(0, 2).join('/')}{t.recurringId ? ' · 🔁 récurrent' : ''}</span>
+                </span>
+                <span className="amount expense">−{formatMoney(t.amount, t.currency)}</span>
+              </label>
+            )
+          })}
+        </div>
+        <div className="actions">
+          <button type="button" className="btn primary" disabled={!picked.size} onClick={() => void confirmPick()}>
+            {picked.size ? `Ne pas compter (${picked.size}) · +${formatMoney(total)}` : 'Coche les dépenses déjà payées'}
+          </button>
+        </div>
+      </div>
+    </Sheet>
   )
 }
 

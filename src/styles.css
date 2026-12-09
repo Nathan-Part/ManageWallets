@@ -534,6 +534,12 @@ button.row:active, .row-btn:active { background: var(--surface-2); }
 .paid-check { align-items: flex-start; padding: 12px; border-radius: 16px; background: var(--accent-soft); }
 .paid-check input { margin-top: 2px; flex: none; }
 .paid-check small { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); margin-top: 3px; }
-.fix-card { border: 1px solid var(--accent); }
-.fix-card .btn { flex: none; }
-.fix-done { margin: 0 4px; color: var(--positive); font-weight: 600; }
+
+/* Ajuster mon solde */
+.adjust-card { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1px solid var(--accent); }
+.adjust-ico { font-size: 24px; }
+.adjust-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--text-2); }
+.adjust-text b { font-size: 15px; color: var(--text); }
+.adjust-list { max-height: 50dvh; overflow-y: auto; }
+.adjust-row { cursor: pointer; }
+.adjust-row input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }

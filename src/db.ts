@@ -154,8 +154,9 @@ export async function generateRecurring(today = todayISO()): Promise<void> {
  * d'aujourd'hui sont ensuite créées normalement par generateRecurring.
  */
 export async function backfillRecurring(rule: Recurring, skipPast: boolean, today = todayISO()): Promise<void> {
+  // « Déjà payé » couvre aussi l'échéance du jour (souvent déjà prélevée).
   const yesterday = toISO(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)) - 1))
-  const dates = dueDates(rule, yesterday)
+  const dates = dueDates(rule, skipPast ? today : yesterday)
   if (dates.length) {
     await db.transaction('rw', db.transactions, db.recurring, async () => {
       await db.transactions.bulkAdd(dates.map((date) => ({
@@ -168,10 +169,17 @@ export async function backfillRecurring(rule: Recurring, skipPast: boolean, toda
   await generateRecurring(today)
 }
 
-/** Échéances récurrentes déjà passées ce mois-ci et encore comptées dans le solde. */
-export async function pastRecurringThisMonth(today = todayISO()): Promise<Transaction[]> {
-  return db.transactions.where('date').between(`${today.slice(0, 7)}-01`, today, true, false)
-    .filter((t) => !!t.recurringId && !t.excluded).toArray()
+/** Dépenses du mois jusqu'à aujourd'hui inclus encore comptées dans le solde (pour « Ajuster mon solde »). */
+export async function countedExpensesThisMonth(today = todayISO()): Promise<Transaction[]> {
+  return db.transactions.where('date').between(`${today.slice(0, 7)}-01`, today, true, true)
+    .filter((t) => t.type === 'expense' && !t.excluded).toArray()
+}
+
+/** Ne plus compter ces opérations dans le solde (elles restent dans l'historique). */
+export async function excludeTransactions(ids: string[]): Promise<void> {
+  await db.transaction('rw', db.transactions, async () => {
+    for (const id of ids) await db.transactions.update(id, { excluded: true })
+  })
 }
 
 export interface Backup {

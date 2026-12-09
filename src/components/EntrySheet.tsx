@@ -28,7 +28,8 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
   // Opération comptée dans le solde (décochée = gardée dans l'historique mais ignorée dans les totaux).
   const [counted, setCounted] = useState(!tx?.excluded)
   // Nouvelle récurrence dont la première échéance est passée : déjà payée, non comptée par défaut.
-  const [alreadyPaid, setAlreadyPaid] = useState(true)
+  // null = choix par défaut : coché pour une dépense, décoché pour un revenu.
+  const [paidChoice, setPaidChoice] = useState<boolean | null>(null)
   // Création rapide d'une catégorie sans quitter le formulaire.
   const [newCat, setNewCat] = useState<{ name: string; icon: string } | null>(null)
 
@@ -36,7 +37,9 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
   const selected = categories.find((c) => c.id === categoryId)?.id ?? categories[0]?.id
   const refund = !isRule && !!selected && isRefundCategory(selected)
   const createsRule = !item && (isRule || (repeat && !(refund && advance)))
-  const pastStart = isValidDate(date) && date < todayISO()
+  // Première échéance aujourd'hui ou avant : peut-être déjà payée (ou reçue).
+  const pastStart = isValidDate(date) && date <= todayISO()
+  const alreadyPaid = paidChoice ?? type === 'expense'
   const isDebt = refund && advance
 
   async function save() {
@@ -208,9 +211,9 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
 
         {createsRule && pastStart && (
           <label className="check paid-check">
-            <input type="checkbox" checked={alreadyPaid} onChange={(e) => setAlreadyPaid(e.target.checked)} />
+            <input type="checkbox" checked={alreadyPaid} onChange={(e) => setPaidChoice(e.target.checked)} />
             <span>
-              Déjà payé : ne pas compter dans mon solde les échéances déjà passées
+              {type === 'expense' ? 'Déjà payé' : 'Déjà reçu'} : ne pas compter dans mon solde {date === todayISO() ? "l'échéance d'aujourd'hui" : "les échéances jusqu'à aujourd'hui"}
               <small>Elles restent dans l'historique. Les prochaines seront comptées normalement.</small>
             </span>
           </label>
