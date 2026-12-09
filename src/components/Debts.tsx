@@ -3,7 +3,6 @@ import { db, settleDebt, type Transaction } from '../db'
 import { useInCurrency } from '../hooks'
 import { formatMoney } from '../lib/money'
 import { SkippedNotice } from './Insights'
-import { TxAmount } from './TransactionList'
 
 /** Remboursements en attente : qui te doit de l'argent, à qui tu en dois. */
 export function DebtsCard({ onEdit }: { onEdit: (tx: Transaction) => void }) {
@@ -33,7 +32,7 @@ export function DebtsCard({ onEdit }: { onEdit: (tx: Transaction) => void }) {
           <span className="row-title">{t.person}</span>
           <span className="row-sub">{t.note || (t.type === 'expense' ? 'te doit' : 'à rembourser')} · {t.date.split('-').reverse().slice(0, 2).join('/')}</span>
         </span>
-        <TxAmount cents={t.amount} currency={t.currency} sign="" className={t.type === 'expense' ? 'income' : 'expense'} />
+        <span className={`amount ${t.type === 'expense' ? 'income' : 'expense'}`}>{formatMoney(t.amount, t.currency)}</span>
       </button>
       <button className="btn small" onClick={() => void settle(t)}>Remboursé ✓</button>
     </div>

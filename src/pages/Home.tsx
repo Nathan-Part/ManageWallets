@@ -4,7 +4,8 @@ import { TransactionList } from '../components/TransactionList'
 import { DebtsCard } from '../components/Debts'
 import { CurrencySwitch, SkippedNotice } from '../components/Insights'
 import { totals, useCategories, useInCurrency, useMonthTransactions } from '../hooks'
-import { formatMoney } from '../lib/money'
+import { otherCurrency } from '../lib/fx'
+import { formatMoney, formatSigned } from '../lib/money'
 
 export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
   month: string
@@ -19,6 +20,10 @@ export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
   const cats = useCategories()
   if (!txs || !conv) return null
   const { income, expense, balance } = totals(conv.items)
+  // Part saisie dans l'autre devise, gardée telle quelle (ex. « dont 100,00 € » en vue shekel).
+  const other = otherCurrency(conv.currency)
+  const part = totals(txs.filter((t) => t.currency === other))
+  const hasPart = txs.some((t) => t.currency === other)
   return (
     <>
       <header className="brand">
@@ -30,14 +35,15 @@ export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
       <section className="hero">
         <span className="hero-label">Solde du mois</span>
         <span className="hero-value">{balance < 0 ? '−' : ''}{formatMoney(Math.abs(balance))}</span>
+        {hasPart && <span className="hero-part">dont {formatSigned(part.balance, false, other)}</span>}
         <div className="hero-split">
           <div className="hero-stat">
             <span className="stat-ico in" aria-hidden>↓</span>
-            <div><span className="hero-label">Revenus</span><b>{formatMoney(income)}</b></div>
+            <div><span className="hero-label">Revenus</span><b>{formatMoney(income)}</b>{part.income > 0 && <span className="hero-part small">dont {formatMoney(part.income, other)}</span>}</div>
           </div>
           <div className="hero-stat">
             <span className="stat-ico out" aria-hidden>↑</span>
-            <div><span className="hero-label">Dépenses</span><b>{formatMoney(expense)}</b></div>
+            <div><span className="hero-label">Dépenses</span><b>{formatMoney(expense)}</b>{part.expense > 0 && <span className="hero-part small">dont {formatMoney(part.expense, other)}</span>}</div>
           </div>
         </div>
         {income > 0 && (
