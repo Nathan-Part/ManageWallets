@@ -22,8 +22,9 @@ export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
   const { income, expense, balance } = totals(conv.items)
   // Part saisie dans l'autre devise, gardée telle quelle (ex. « dont 100,00 € » en vue shekel).
   const other = otherCurrency(conv.currency)
-  const part = totals(txs.filter((t) => t.currency === other))
-  const hasPart = txs.some((t) => t.currency === other)
+  const otherTxs = txs.filter((t) => t.currency === other && !t.excluded)
+  const part = totals(otherTxs)
+  const hasPart = otherTxs.length > 0
   return (
     <>
       <header className="brand">

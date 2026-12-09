@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { db, generateRecurring, isRefundCategory, isValidDate, newId, type Recurring, type Transaction, type TxType } from '../db'
+import { backfillRecurring, db, generateRecurring, isRefundCategory, isValidDate, newId, type Recurring, type Transaction, type TxType } from '../db'
 import { todayISO } from '../lib/dates'
 import { centsToInput, currencySymbol, getCurrency, parseAmount, type Currency } from '../lib/money'
 import { Sheet } from './Sheet'
@@ -25,12 +25,18 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
   const [advance, setAdvance] = useState(tx ? tx.debt !== undefined : true)
   const [person, setPerson] = useState(tx?.person ?? '')
   const [error, setError] = useState('')
+  // Opération comptée dans le solde (décochée = gardée dans l'historique mais ignorée dans les totaux).
+  const [counted, setCounted] = useState(!tx?.excluded)
+  // Nouvelle récurrence dont la première échéance est passée : déjà payée, non comptée par défaut.
+  const [alreadyPaid, setAlreadyPaid] = useState(true)
   // Création rapide d'une catégorie sans quitter le formulaire.
   const [newCat, setNewCat] = useState<{ name: string; icon: string } | null>(null)
 
   const categories = useLiveQuery(() => db.categories.where('type').equals(type).toArray(), [type]) ?? []
   const selected = categories.find((c) => c.id === categoryId)?.id ?? categories[0]?.id
   const refund = !isRule && !!selected && isRefundCategory(selected)
+  const createsRule = !item && (isRule || (repeat && !(refund && advance)))
+  const pastStart = isValidDate(date) && date < todayISO()
   const isDebt = refund && advance
 
   async function save() {
@@ -48,25 +54,32 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
       debt: isDebt ? (tx?.debt === 'settled' ? 'settled' as const : 'open' as const) : undefined,
     }
 
+    const skipPast = createsRule && pastStart && alreadyPaid
+
     if (isRule) {
-      if (item) await db.recurring.update(item.id, { ...base, day, startDate: date })
-      else await db.recurring.add({ id: newId(), ...base, day, startDate: date, active: true })
-      await generateRecurring()
+      if (item) {
+        await db.recurring.update(item.id, { ...base, day, startDate: date })
+        await generateRecurring()
+      } else {
+        const rule = { id: newId(), ...base, day, startDate: date, active: true }
+        await db.recurring.add(rule)
+        await backfillRecurring(rule, skipPast)
+      }
     } else if (item) {
-      await db.transactions.update(item.id, { ...base, ...debtFields, date })
+      await db.transactions.update(item.id, { ...base, ...debtFields, date, excluded: counted ? undefined : true })
     } else {
       const recurringId = repeat && !isDebt ? newId() : undefined
+      const rule = recurringId ? { id: recurringId, ...base, day, startDate: date, lastDate: date, active: true } : null
       await db.transaction('rw', db.transactions, db.recurring, async () => {
-        if (recurringId) {
-          // lastDate = date : cette première opération est déjà créée ci-dessous.
-          await db.recurring.add({ id: recurringId, ...base, day, startDate: date, lastDate: date, active: true })
-        }
+        // lastDate = date : cette première opération est déjà créée ci-dessous.
+        if (rule) await db.recurring.add(rule)
         await db.transactions.add({
           id: newId(), ...base, date, recurringId,
           ...(debtFields.person ? { person: debtFields.person } : {}), ...(debtFields.debt ? { debt: debtFields.debt } : {}),
+          ...((rule ? skipPast : !counted) ? { excluded: true } : {}),
         })
       })
-      if (recurringId) await generateRecurring()
+      if (rule) await backfillRecurring(rule, skipPast)
     }
     onClose()
   }
@@ -190,6 +203,22 @@ export function EntrySheet({ target, onClose }: { target: EntryTarget; onClose: 
           <label className="check">
             <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
             <span>Répéter chaque mois</span>
+          </label>
+        )}
+
+        {createsRule && pastStart && (
+          <label className="check paid-check">
+            <input type="checkbox" checked={alreadyPaid} onChange={(e) => setAlreadyPaid(e.target.checked)} />
+            <span>
+              Déjà payé : ne pas compter dans mon solde les échéances déjà passées
+              <small>Elles restent dans l'historique. Les prochaines seront comptées normalement.</small>
+            </span>
+          </label>
+        )}
+        {!isRule && !createsRule && (
+          <label className="check">
+            <input type="checkbox" checked={counted} onChange={(e) => setCounted(e.target.checked)} />
+            <span>Compter dans le solde</span>
           </label>
         )}
 

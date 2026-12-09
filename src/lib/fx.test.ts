@@ -38,4 +38,10 @@ describe('convert', () => {
     expect(none.items.map((i) => i.amount)).toEqual([500])
     expect(none.skipped).toBe(1)
   })
+  it('ignore les opérations non comptées dans le solde', () => {
+    const items = [{ amount: 1000, currency: 'ILS' as const }, { amount: 500, currency: 'ILS' as const, excluded: true }]
+    const r = inCurrency(items, 'ILS', 4)
+    expect(r.items.map((i) => i.amount)).toEqual([1000])
+    expect(r.skipped).toBe(0)
+  })
 })

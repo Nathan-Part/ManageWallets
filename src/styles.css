@@ -526,3 +526,14 @@ button.row:active, .row-btn:active { background: var(--surface-2); }
 /* Accueil : part saisie dans l'autre devise, en petit sous les totaux */
 .hero-part { display: block; font-size: 14px; font-weight: 600; color: rgb(255 255 255 / 0.75); font-variant-numeric: tabular-nums; margin-top: -2px; }
 .hero-part.small { font-size: 11px; margin-top: 1px; white-space: nowrap; }
+
+/* Opérations non comptées dans le solde (ex. abonnement déjà payé) */
+.row.excluded .row-icon, .row.excluded .row-title, .row.excluded .amount { opacity: 0.5; }
+.row.excluded .amount { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.excluded-tag { font-weight: 700; color: var(--text-3); }
+.paid-check { align-items: flex-start; padding: 12px; border-radius: 16px; background: var(--accent-soft); }
+.paid-check input { margin-top: 2px; flex: none; }
+.paid-check small { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); margin-top: 3px; }
+.fix-card { border: 1px solid var(--accent); }
+.fix-card .btn { flex: none; }
+.fix-done { margin: 0 4px; color: var(--positive); font-weight: 600; }

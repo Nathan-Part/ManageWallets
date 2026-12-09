@@ -5,11 +5,12 @@ import { formatMoney } from '../lib/money'
 export function TxRow({ tx, cat, onClick }: { tx: Transaction; cat?: Category; onClick: () => void }) {
   const title = tx.note || tx.person || cat?.name || 'Sans catégorie'
   return (
-    <button className="row" onClick={onClick} aria-label={`Modifier : ${title}`}>
+    <button className={`row ${tx.excluded ? 'excluded' : ''}`} onClick={onClick} aria-label={`Modifier : ${title}`}>
       <span className={`row-icon ${tx.type}`} aria-hidden>{cat?.icon ?? '❔'}</span>
       <span className="row-main">
         <span className="row-title">{title}</span>
         <span className="row-sub">
+          {tx.excluded && <span className="excluded-tag">Non compté · </span>}
           {tx.debt === 'open'
             ? (tx.type === 'expense' ? `🫴 ${tx.note ? `${tx.person} ` : ''}te doit` : `🤲 tu dois${tx.note ? ` à ${tx.person}` : ''}`)
             : tx.debt === 'settled'

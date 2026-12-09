@@ -115,10 +115,12 @@ export const otherCurrency = (c: Currency): Currency => (c === 'EUR' ? 'ILS' : '
  * Ramène des opérations dans la devise affichée. Celles d'une autre devise sont converties ;
  * sans taux connu elles sont mises de côté (`skipped`) plutôt qu'additionnées telles quelles.
  */
-export function inCurrency<T extends { amount: number; currency: Currency }>(items: T[], to: Currency, rate = effectiveRate()) {
+export function inCurrency<T extends { amount: number; currency: Currency; excluded?: boolean }>(items: T[], to: Currency, rate = effectiveRate()) {
   const out: T[] = []
   let skipped = 0
   for (const it of items) {
+    // Opération marquée « non comptée » : ignorée dans tous les totaux.
+    if (it.excluded) continue
     const amount = convert(it.amount, it.currency, to, rate)
     if (amount === null) skipped++
     else out.push(amount === it.amount && it.currency === to ? it : { ...it, amount, currency: to })

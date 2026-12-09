@@ -118,6 +118,15 @@ describe('sanitizeBackup', () => {
     expect(sanitizeBackup(valid).goals).toEqual([])
   })
 
+  it('garde le marquage « non compté dans le solde »', () => {
+    const b = sanitizeBackup({ ...valid, transactions: [
+      { ...valid.transactions[0], excluded: true },
+      { ...valid.transactions[0], id: 'a2', excluded: 'oui' },
+    ] })
+    expect(b.transactions[0].excluded).toBe(true)
+    expect(b.transactions[1]).not.toHaveProperty('excluded')
+  })
+
   it('garde au moins une catégorie de chaque type', () => {
     const b = sanitizeBackup({ ...valid, categories: [] })
     expect(b.categories.some((c) => c.type === 'expense')).toBe(true)

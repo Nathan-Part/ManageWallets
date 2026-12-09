@@ -31,7 +31,7 @@ export function useRules(): Recurring[] | undefined {
 }
 
 /** Ramène des opérations dans la devise affichée (conversion au taux du moment). */
-export function useInCurrency<T extends { amount: number; currency: Currency }>(items: T[] | undefined, to?: Currency) {
+export function useInCurrency<T extends { amount: number; currency: Currency; excluded?: boolean }>(items: T[] | undefined, to?: Currency) {
   const view = useCurrency()
   const currency = to ?? view
   const rate = useRate()

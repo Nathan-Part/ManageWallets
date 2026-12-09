@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie'
-import { todayISO } from './lib/dates'
+import { toISO, todayISO } from './lib/dates'
 import { getCurrency, isCurrency, setCurrency, type Currency } from './lib/money'
 import { dueDates } from './lib/recurring'
 
@@ -30,6 +30,8 @@ export interface Transaction {
    * Dépense = tu as avancé de l'argent, la personne te doit ; revenu = on t'a avancé, tu dois rembourser.
    */
   debt?: DebtStatus
+  /** Non compté dans le solde ni les totaux (ex. abonnement déjà payé avant de commencer à utiliser l'appli). */
+  excluded?: boolean
 }
 
 export type DebtStatus = 'open' | 'settled'
@@ -145,6 +147,33 @@ export async function generateRecurring(today = todayISO()): Promise<void> {
   })
 }
 
+/**
+ * Crée les échéances d'une règle récurrente déjà passées (avant aujourd'hui) qui n'existent pas encore.
+ * Avec `skipPast`, elles sont gardées dans l'historique mais non comptées dans le solde : elles ont en
+ * général déjà été payées, et le solde réel du compte en tient déjà compte. Les échéances à partir
+ * d'aujourd'hui sont ensuite créées normalement par generateRecurring.
+ */
+export async function backfillRecurring(rule: Recurring, skipPast: boolean, today = todayISO()): Promise<void> {
+  const yesterday = toISO(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)) - 1))
+  const dates = dueDates(rule, yesterday)
+  if (dates.length) {
+    await db.transaction('rw', db.transactions, db.recurring, async () => {
+      await db.transactions.bulkAdd(dates.map((date) => ({
+        id: newId(), type: rule.type, amount: rule.amount, currency: rule.currency, categoryId: rule.categoryId,
+        note: rule.note, date, recurringId: rule.id, ...(skipPast ? { excluded: true } : {}),
+      })))
+      await db.recurring.update(rule.id, { lastDate: dates[dates.length - 1] })
+    })
+  }
+  await generateRecurring(today)
+}
+
+/** Échéances récurrentes déjà passées ce mois-ci et encore comptées dans le solde. */
+export async function pastRecurringThisMonth(today = todayISO()): Promise<Transaction[]> {
+  return db.transactions.where('date').between(`${today.slice(0, 7)}-01`, today, true, false)
+    .filter((t) => !!t.recurringId && !t.excluded).toArray()
+}
+
 export interface Backup {
   app: 'managewallets'
   version: 1
@@ -238,6 +267,7 @@ export function sanitizeBackup(data: unknown): Required<Pick<Backup, 'transactio
         ...(isId(t.recurringId) ? { recurringId: t.recurringId } : {}),
         ...(str(t.person, 40).trim() ? { person: str(t.person, 40).trim() } : {}),
         ...(t.debt === 'open' || t.debt === 'settled' ? { debt: t.debt } : {}),
+        ...(t.excluded === true ? { excluded: true } : {}),
       }]
     }),
     IMPORT_LIMITS.transactions,

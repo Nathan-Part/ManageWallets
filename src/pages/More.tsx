@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type ReactNode } from 'react'
-import { IMPORT_LIMITS, db, exportBackup, importBackup, newId, type Category, type Recurring, type TxType } from '../db'
+import { IMPORT_LIMITS, db, exportBackup, importBackup, newId, pastRecurringThisMonth, type Category, type Recurring, type TxType } from '../db'
 import { Sheet } from '../components/Sheet'
 import { CurrencySwitch, PaceCard } from '../components/Insights'
 import { useBudgetSettings, useCategories, useCurrency, useFx, useInCurrency } from '../hooks'
@@ -59,6 +59,7 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
         <h2>Opérations récurrentes</h2>
         <button className="link" onClick={() => onEditRule()}>+ Ajouter</button>
       </div>
+      <PastRecurringFix />
       {rules.length ? (
         <>
           <div className="card list">
@@ -129,6 +130,43 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
 
       {catEdit && <CategorySheet {...catEdit} onClose={() => setCatEdit(null)} />}
     </>
+  )
+}
+
+/**
+ * Échéances récurrentes déjà passées ce mois-ci et comptées dans le solde (ex. abonnements ajoutés
+ * après avoir été payés) : propose de ne plus les compter, pour que le solde colle au compte réel.
+ */
+function PastRecurringFix() {
+  const past = useLiveQuery(() => pastRecurringThisMonth(), [])
+  const conv = useInCurrency(past)
+  const [done, setDone] = useState(0)
+  if (done) {
+    return <p className="hint fix-done" role="status">✓ {done} échéance{done > 1 ? 's' : ''} retirée{done > 1 ? 's' : ''} du solde (toujours visible{done > 1 ? 's' : ''} dans l'historique).</p>
+  }
+  if (!past?.length || !conv) return null
+  const total = conv.items.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0)
+
+  async function exclude() {
+    const ids = past!.map((t) => t.id)
+    await db.transaction('rw', db.transactions, async () => {
+      for (const id of ids) await db.transactions.update(id, { excluded: true })
+    })
+    setDone(ids.length)
+  }
+
+  return (
+    <div className="card pad fix-card">
+      <p className="no-margin">
+        <b>{past.length} échéance{past.length > 1 ? 's' : ''} déjà passée{past.length > 1 ? 's' : ''} ce mois-ci</b> {past.length > 1 ? 'sont comptées' : 'est comptée'} dans
+        ton solde ({total < 0 ? '−' : '+'}{formatMoney(Math.abs(total))}).
+      </p>
+      <p className="hint no-margin">
+        Si tu les avais déjà payées avant de les ajouter, ton compte réel en tient déjà compte : ne les compte pas pour
+        que ton solde corresponde. Elles restent dans l'historique.
+      </p>
+      <button className="btn primary" onClick={() => void exclude()}>Ne pas les compter dans le solde</button>
+    </div>
   )
 }
 
