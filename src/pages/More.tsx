@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type ReactNode } from 'react'
 import { IMPORT_LIMITS, countedExpensesThisMonth, db, excludeTransactions, exportBackup, importBackup, newId, type Category, type Recurring, type Transaction, type TxType } from '../db'
 import { Sheet } from '../components/Sheet'
+import { HistoryCard, VersionFooter } from '../components/History'
 import { CurrencySwitch, PaceCard } from '../components/Insights'
 import { useBudgetSettings, useCategories, useCurrency, useFx, useInCurrency } from '../hooks'
 import { RATE_MAX, RATE_MIN, refreshRate, setManualRate } from '../lib/fx'
@@ -113,6 +114,9 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
       <div className="section-head"><h2>Rythme de dépense</h2></div>
       <PaceCard onSetup={() => document.getElementById('budget-settings')?.scrollIntoView({ behavior: 'smooth' })} />
 
+      <div className="section-head"><h2>Historique</h2></div>
+      <HistoryCard />
+
       <div className="section-head"><h2>Sauvegarde</h2></div>
       <div className="card pad">
         <p className="hint no-margin">
@@ -127,6 +131,8 @@ export function More({ onEditRule }: { onEditRule: (rule?: Recurring) => void })
         </div>
         {message && <p className="hint no-margin" role="status">{message}</p>}
       </div>
+
+      <VersionFooter />
 
       {catEdit && <CategorySheet {...catEdit} onClose={() => setCatEdit(null)} />}
     </>
@@ -211,9 +217,11 @@ const shortDate = (d: string) => d.split('-').reverse().join('/')
 /** Taux de change € ↔ ₪ : automatique (taux BCE) ou saisi à la main. */
 function FxSettings() {
   const fx = useFx()
+  const rate = fx.manual ?? fx.auto
   const [value, setValue] = useState(fx.manual ? String(fx.manual).replace('.', ',') : '')
   const [status, setStatus] = useState<ReactNode>('')
   const [loading, setLoading] = useState(false)
+  const [custom, setCustom] = useState(false)
 
   async function refresh() {
     setLoading(true)
@@ -221,7 +229,7 @@ function FxSettings() {
     setLoading(false)
     if (!ok) {
       return setStatus(<span className="error">
-        Impossible de récupérer le taux officiel (hors ligne ?){fx.manual ? ' : ton taux manuel est conservé.' : '.'}
+        Impossible de récupérer le taux officiel (hors ligne ?){fx.manual ? ' : ton taux personnalisé est conservé.' : '.'}
       </span>)
     }
     // Le taux officiel remplace le taux saisi à la main.
@@ -232,45 +240,80 @@ function FxSettings() {
 
   function save() {
     const v = value.trim().replace(',', '.')
-    if (!v) { setManualRate(undefined); return setStatus('Taux manuel retiré : le taux automatique est utilisé ✓') }
+    if (!v) { setManualRate(undefined); setCustom(false); return setStatus('Taux officiel utilisé ✓') }
     const n = Number(v)
     if (!/^\d+(\.\d{1,4})?$/.test(v) || n < RATE_MIN || n > RATE_MAX) {
       return setStatus(<span className="error">Taux invalide (ex. 3,85 — entre {RATE_MIN} et {RATE_MAX})</span>)
     }
     setManualRate(n)
-    setStatus('Taux manuel enregistré ✓')
+    setCustom(false)
+    setStatus('Taux personnalisé enregistré ✓')
   }
 
-  const used = fx.manual ?? fx.auto
   return (
     <>
       <div className="section-head"><h2>Taux de change</h2></div>
-      <div className="card pad">
-        <p className="fx-rate">
-          {used ? <>1 € = <b>{rateFmt.format(used)} ₪</b> · 1 ₪ = {rateFmt.format(1 / used)} €</> : 'Aucun taux connu pour le moment'}
-        </p>
-        <p className="hint no-margin">
-          {fx.manual
-            ? 'Taux saisi à la main. « Mettre à jour le taux officiel » le remplace par le taux de la BCE.'
-            : fx.auto
-              ? `Taux officiel de la Banque centrale européenne du ${shortDate(fx.autoDate ?? '')}, mis à jour automatiquement.`
-              : 'Le taux officiel est téléchargé automatiquement dès que tu es connecté.'}
-          {' '}Seul le taux est téléchargé : aucune de tes données ne quitte l'appareil.
-        </p>
-        <form className="field-row" onSubmit={(e) => { e.preventDefault(); save() }}>
-          <label className="field grow">
-            <span>Taux manuel (₪ pour 1 €), vide = automatique</span>
-            <input inputMode="decimal" placeholder={fx.auto ? `Auto : ${rateFmt.format(fx.auto)}` : 'Ex. 3,85'} value={value}
-              onChange={(e) => { setValue(e.target.value); setStatus('') }} />
-          </label>
-          <button type="submit" className="btn primary self-end">OK</button>
-        </form>
-        <button className="link no-pad" disabled={loading} onClick={() => void refresh()}>
-          {loading ? 'Mise à jour…' : '↻ Mettre à jour le taux officiel'}
-        </button>
+      <div className="card pad fx-card">
+        <div className="fx-top">
+          <div className="fx-main">
+            <span className="fx-pill">{rate ? <>1 € = <b>{rateFmt.format(rate)} ₪</b></> : 'Aucun taux connu'}</span>
+            <span className="fx-meta">
+              {fx.manual ? 'Taux personnalisé' : fx.auto ? `BCE · ${shortDate(fx.autoDate ?? '')}` : 'Téléchargé dès que tu es connecté'}
+            </span>
+          </div>
+          <button className={`icon-btn fx-refresh ${loading ? 'spin' : ''}`} disabled={loading} onClick={() => void refresh()}
+            aria-label="Mettre à jour le taux officiel" title="Mettre à jour le taux officiel">↻</button>
+        </div>
+
+        {rate && <FxConverter rate={rate} />}
+
+        {custom ? (
+          <form className="fx-custom" onSubmit={(e) => { e.preventDefault(); save() }}>
+            <label className="fx-io">
+              <span className="fx-io-pre">1 € =</span>
+              <input inputMode="decimal" autoFocus aria-label="Taux personnalisé (₪ pour 1 €)" placeholder={fx.auto ? rateFmt.format(fx.auto) : '3,85'}
+                value={value} onChange={(e) => { setValue(e.target.value); setStatus('') }} />
+              <span className="fx-io-cur">₪</span>
+            </label>
+            <button type="submit" className="btn primary small-btn">OK</button>
+            <button type="button" className="btn small-btn" onClick={() => { setCustom(false); setStatus('') }}>Annuler</button>
+          </form>
+        ) : (
+          <button className="link no-pad fx-toggle" onClick={() => { setCustom(true); setStatus('') }}>
+            {fx.manual ? 'Modifier le taux personnalisé' : 'Utiliser un taux personnalisé'}
+          </button>
+        )}
         {status && <p className="hint no-margin" role="status">{status}</p>}
+        <p className="fx-privacy">Seul le taux est téléchargé : aucune de tes données ne quitte l'appareil.</p>
       </div>
     </>
+  )
+}
+
+const fxInput = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2, useGrouping: false })
+
+/** Petit convertisseur € ⇄ ₪ : taper dans un champ calcule l'autre. */
+function FxConverter({ rate }: { rate: number }) {
+  const [from, setFrom] = useState<'EUR' | 'ILS'>('EUR')
+  const [text, setText] = useState('100')
+  const n = Number(text.trim().replace(/\s/g, '').replace(',', '.'))
+  const valid = text.trim() !== '' && Number.isFinite(n) && n >= 0
+  const other = valid ? fxInput.format(from === 'EUR' ? n * rate : n / rate) : ''
+  const eur = from === 'EUR' ? text : other
+  const ils = from === 'ILS' ? text : other
+  const field = (cur: 'EUR' | 'ILS', v: string) => (
+    <label className={`fx-io ${from === cur ? 'typing' : ''}`}>
+      <input inputMode="decimal" aria-label={cur === 'EUR' ? 'Montant en euros' : 'Montant en shekels'} placeholder="0"
+        value={v} onChange={(e) => { setFrom(cur); setText(e.target.value) }} onFocus={(e) => e.target.select()} />
+      <span className="fx-io-cur">{cur === 'EUR' ? '€' : '₪'}</span>
+    </label>
+  )
+  return (
+    <div className="fx-conv" aria-label="Convertisseur">
+      {field('EUR', eur)}
+      <span className="fx-swap" aria-hidden>⇄</span>
+      {field('ILS', ils)}
+    </div>
   )
 }
 

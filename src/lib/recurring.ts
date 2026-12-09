@@ -22,3 +22,19 @@ export function dueDates(rule: RecurringSchedule, today: string): string[] {
   }
   return out
 }
+
+/**
+ * Échéances récurrentes encore à venir dans le mois (après aujourd'hui, pas encore créées).
+ * Sert à estimer le solde de fin de mois.
+ */
+export function upcomingInMonth<T extends RecurringSchedule>(rules: T[], today: string): { rule: T; date: string }[] {
+  const month = monthOf(today)
+  const end = dateInMonth(month, 31)
+  const out: { rule: T; date: string }[] = []
+  for (const rule of rules) {
+    for (const date of dueDates(rule, end)) {
+      if (date > today && monthOf(date) === month) out.push({ rule, date })
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date))
+}

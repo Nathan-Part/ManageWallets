@@ -10,10 +10,11 @@ const FILTERS: { key: TxType | 'all'; label: string }[] = [
   { key: 'income', label: 'Revenus' },
 ]
 
-export function Transactions({ month, setMonth, onEdit }: {
+export function Transactions({ month, setMonth, onEdit, onBack }: {
   month: string
   setMonth: (m: string) => void
   onEdit: (tx: Transaction) => void
+  onBack: () => void
 }) {
   const [filter, setFilter] = useState<TxType | 'all'>('all')
   const [query, setQuery] = useState('')
@@ -28,6 +29,10 @@ export function Transactions({ month, setMonth, onEdit }: {
   })
   return (
     <>
+      <header className="sub-head">
+        <button className="icon-btn" aria-label="Retour à l'accueil" onClick={onBack}>‹</button>
+        <h1 className="page-title">Opérations</h1>
+      </header>
       <MonthSwitcher month={month} onChange={setMonth} />
       <div className="segmented">
         {FILTERS.map((f) => (

@@ -67,11 +67,41 @@ export interface Goal {
   createdAt: string
 }
 
+/** Transactions dont rien n'est noté dans l'historique (création de la base). */
+const quiet = new WeakSet<object>()
+
+export type HistoryAction = 'add' | 'edit' | 'delete' | 'import'
+export type HistoryEntity = 'tx' | 'rule' | 'goal' | 'category' | 'backup'
+
+/** Entrée de l'historique des ajouts, modifications et suppressions. */
+export interface HistoryEntry {
+  id: string
+  /** Horodatage ISO complet. */
+  at: string
+  action: HistoryAction
+  entity: HistoryEntity
+  /** Libellé au moment du changement (note, nom…). */
+  label: string
+  icon?: string
+  categoryId?: string
+  type?: TxType
+  amount?: number
+  currency?: Currency
+  /** Précision sur la modification (ex. « 50,00 € → 60,00 € »). */
+  detail?: string
+  /** Opération créée automatiquement (récurrence). */
+  auto?: boolean
+  /** Élément supprimé, pour pouvoir le restaurer. */
+  snapshot?: unknown
+  restored?: boolean
+}
+
 class WalletDB extends Dexie {
   transactions!: Table<Transaction, string>
   categories!: Table<Category, string>
   recurring!: Table<Recurring, string>
   goals!: Table<Goal, string>
+  history!: Table<HistoryEntry, string>
 
   constructor() {
     super('managewallets')
@@ -96,7 +126,10 @@ class WalletDB extends Dexie {
     })
     // v4 : objectifs d'épargne.
     this.version(4).stores({ goals: 'id' })
+    // v5 : historique des ajouts / modifications / suppressions.
+    this.version(5).stores({ history: 'id, at' })
     this.on('populate', (tx) => {
+      quiet.add(tx)
       tx.table('categories').bulkAdd(DEFAULT_CATEGORIES)
     })
   }
@@ -124,9 +157,116 @@ export const DEFAULT_CATEGORIES: Category[] = [
 export const db = new WalletDB()
 export const newId = () => crypto.randomUUID()
 
+// ---------------------------------------------------------------------------------------------
+// Historique : chaque ajout, modification et suppression est noté via les « hooks » de Dexie.
+
+/** Nombre maximal d'entrées gardées dans l'historique. */
+export const HISTORY_MAX = 1000
+let muted = 0
+let auto = 0
+/** Exécute fn sans rien noter dans l'historique (import, échéances passées d'une nouvelle récurrence). */
+async function silently<T>(fn: () => Promise<T>): Promise<T> {
+  muted++
+  try { return await fn() } finally { muted-- }
+}
+/** Exécute fn en marquant ses ajouts comme automatiques (échéances récurrentes). */
+async function automatically<T>(fn: () => Promise<T>): Promise<T> {
+  auto++
+  try { return await fn() } finally { auto-- }
+}
+
+const pending = new WeakMap<object, HistoryEntry[]>()
+let seq = 0
+function record(trans: { mode?: string; on(event: 'complete', fn: () => void): void }, e: Omit<HistoryEntry, 'id' | 'at'>) {
+  // Rien n'est noté pendant les mises à jour de la base (catégories par défaut, migrations).
+  if (muted || trans.mode === 'versionchange' || quiet.has(trans)) return
+  // Horodatage + compteur : garde l'ordre des entrées créées dans la même milliseconde.
+  const entry: HistoryEntry = { id: newId(), at: `${new Date().toISOString()}#${String(seq++ % 1e6).padStart(6, '0')}`, ...e }
+  if (auto) entry.auto = true
+  let list = pending.get(trans)
+  if (!list) {
+    list = []
+    pending.set(trans, list)
+    const l = list
+    // On écrit l'historique une fois la transaction validée (rien n'est noté si elle échoue).
+    trans.on('complete', () => { void db.history.bulkAdd(l).then(pruneHistory).catch(() => {}) })
+  }
+  list.push(entry)
+}
+
+async function pruneHistory() {
+  const n = await db.history.count()
+  if (n > HISTORY_MAX) await db.history.bulkDelete(await db.history.orderBy('at').limit(n - HISTORY_MAX).primaryKeys())
+}
+
+const money = (cents: number, c?: Currency) =>
+  new Intl.NumberFormat('fr-FR', { style: 'currency', currency: c ?? getCurrency() }).format(cents / 100)
+
+function describe(entity: HistoryEntity, o: Record<string, unknown>): Omit<HistoryEntry, 'id' | 'at' | 'action'> {
+  if (entity === 'tx' || entity === 'rule') {
+    const t = o as unknown as Transaction
+    return { entity, label: t.note, categoryId: t.categoryId, type: t.type, amount: t.amount, currency: t.currency }
+  }
+  if (entity === 'goal') {
+    const g = o as unknown as Goal
+    return { entity, label: g.name, icon: g.icon, amount: g.target, currency: g.currency }
+  }
+  const c = o as unknown as Category
+  return { entity, label: c.name, icon: c.icon, type: c.type }
+}
+
+/** Résumé lisible d'une modification, ou null si elle n'intéresse pas l'utilisateur. */
+function editDetail(entity: HistoryEntity, mods: Record<string, unknown>, old: Record<string, unknown>): string | null | undefined {
+  const keys = Object.keys(mods)
+  if (!keys.length || keys.every((k) => k === 'lastDate')) return null
+  const cur = (old.currency as Currency | undefined)
+  if (entity === 'goal' && keys.length === 1 && 'saved' in mods) {
+    const diff = Number(mods.saved) - Number(old.saved)
+    return `${diff >= 0 ? 'Mis de côté' : 'Retiré'} : ${money(Math.abs(diff), cur)}`
+  }
+  if ('excluded' in mods) return mods.excluded ? 'Retiré du solde' : 'Compté de nouveau dans le solde'
+  if (mods.debt === 'settled') return 'Marqué comme remboursé'
+  if ('active' in mods && keys.length === 1) return mods.active ? 'Reprise' : 'Mise en pause'
+  if ('amount' in mods && mods.amount !== old.amount) {
+    return `${money(Number(old.amount), cur)} → ${money(Number(mods.amount), (mods.currency as Currency | undefined) ?? cur)}`
+  }
+  return undefined
+}
+
+const watched: [Table<any, string>, HistoryEntity][] = [
+  [db.transactions, 'tx'], [db.recurring, 'rule'], [db.goals, 'goal'], [db.categories, 'category'],
+]
+for (const [table, entity] of watched) {
+  table.hook('creating', function (_key, obj, trans) {
+    record(trans, { action: 'add', ...describe(entity, obj) })
+  })
+  table.hook('updating', function (mods, _key, obj, trans) {
+    const detail = editDetail(entity, mods as Record<string, unknown>, obj)
+    if (detail === null) return
+    record(trans, { action: 'edit', ...describe(entity, { ...obj, ...mods }), detail, snapshot: obj })
+  })
+  table.hook('deleting', function (_key, obj, trans) {
+    record(trans, { action: 'delete', ...describe(entity, obj), snapshot: obj })
+  })
+}
+
+const TABLE_OF: Partial<Record<HistoryEntity, Table<any, string>>> = {
+  tx: db.transactions, rule: db.recurring, goal: db.goals, category: db.categories,
+}
+
+/** Remet un élément supprimé tel qu'il était. */
+export async function restoreFromHistory(entry: HistoryEntry): Promise<void> {
+  const table = TABLE_OF[entry.entity]
+  if (entry.action !== 'delete' || !table || !entry.snapshot) throw new Error('Rien à restaurer')
+  await db.transaction('rw', [table, db.history], async () => {
+    await table.put(entry.snapshot)
+    await db.history.update(entry.id, { restored: true })
+  })
+}
+
 /** Crée les opérations dues pour chaque règle récurrente. Idempotent (suivi via lastDate). */
 export async function generateRecurring(today = todayISO()): Promise<void> {
-  await db.transaction('rw', db.recurring, db.transactions, async () => {
+  await automatically(() => db.transaction('rw', db.recurring, db.transactions, async () => {
     for (const rule of await db.recurring.toArray()) {
       const dates = dueDates(rule, today)
       if (!dates.length) continue
@@ -144,7 +284,7 @@ export async function generateRecurring(today = todayISO()): Promise<void> {
       )
       await db.recurring.update(rule.id, { lastDate: dates[dates.length - 1] })
     }
-  })
+  }))
 }
 
 /**
@@ -158,13 +298,14 @@ export async function backfillRecurring(rule: Recurring, skipPast: boolean, toda
   const yesterday = toISO(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)) - 1))
   const dates = dueDates(rule, skipPast ? today : yesterday)
   if (dates.length) {
-    await db.transaction('rw', db.transactions, db.recurring, async () => {
+    // Les échéances passées accompagnent la création de la récurrence : déjà notée dans l'historique.
+    await silently(() => db.transaction('rw', db.transactions, db.recurring, async () => {
       await db.transactions.bulkAdd(dates.map((date) => ({
         id: newId(), type: rule.type, amount: rule.amount, currency: rule.currency, categoryId: rule.categoryId,
         note: rule.note, date, recurringId: rule.id, ...(skipPast ? { excluded: true } : {}),
       })))
       await db.recurring.update(rule.id, { lastDate: dates[dates.length - 1] })
-    })
+    }))
   }
   await generateRecurring(today)
 }
@@ -315,12 +456,16 @@ export async function settleDebt(tx: Transaction, date = todayISO()): Promise<vo
 /** Remplace toutes les données par celles de la sauvegarde (vérifiée au préalable). */
 export async function importBackup(data: unknown): Promise<void> {
   const b = sanitizeBackup(data)
-  await db.transaction('rw', [db.transactions, db.categories, db.recurring, db.goals], async () => {
+  await silently(() => db.transaction('rw', [db.transactions, db.categories, db.recurring, db.goals], async () => {
     await Promise.all([db.transactions.clear(), db.categories.clear(), db.recurring.clear(), db.goals.clear()])
     await db.categories.bulkAdd(b.categories)
     await db.transactions.bulkAdd(b.transactions)
     await db.recurring.bulkAdd(b.recurring)
     await db.goals.bulkAdd(b.goals)
+  }))
+  await db.history.add({
+    id: newId(), at: `${new Date().toISOString()}#${String(seq++ % 1e6).padStart(6, '0')}`, action: 'import', entity: 'backup',
+    label: 'Sauvegarde importée', detail: `${b.transactions.length} opérations, ${b.recurring.length} récurrences, ${b.goals.length} objectifs`,
   })
   setCurrency(b.currency)
 }

@@ -13,9 +13,9 @@ import { Transactions } from './pages/Transactions'
 
 type Tab = 'home' | 'list' | 'goals' | 'stats' | 'more'
 
+// Barre du bas allégée : 4 onglets + le bouton d'ajout. La recherche d'opérations s'ouvre depuis l'accueil.
 const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'home', label: 'Accueil', icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z' },
-  { key: 'list', label: 'Opérations', icon: 'M4 6h16M4 12h16M4 18h10' },
   { key: 'goals', label: 'Objectifs', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 12.5v-1' },
   { key: 'stats', label: 'Stats', icon: 'M5 20V10M12 20V4M19 20v-7' },
   { key: 'more', label: 'Plus', icon: 'M5 12h.01M12 12h.01M19 12h.01' },
@@ -42,7 +42,7 @@ export default function App() {
 
   const add = () => setEntry({ kind: 'tx' })
   const navBtn = ({ key, label, icon }: (typeof TABS)[number]) => (
-    <button key={key} className={tab === key ? 'active' : ''} aria-current={tab === key ? 'page' : undefined}
+    <button key={key} className={tab === key || (key === 'home' && tab === 'list') ? 'active' : ''} aria-current={tab === key ? 'page' : undefined}
       onClick={() => { setTab(key); window.scrollTo(0, 0) }}>
       <svg viewBox="0 0 24 24" aria-hidden><path d={icon} /></svg>
       <span>{label}</span>
@@ -53,10 +53,13 @@ export default function App() {
     <>
       <main className="page" key={currency}>
         {tab === 'home' && (
-          <Home month={month} setMonth={setMonth} onAdd={add} onSeeAll={() => setTab('list')}
+          <Home month={month} setMonth={setMonth} onAdd={add} onSeeAll={() => { setTab('list'); window.scrollTo(0, 0) }}
             onEdit={(item) => setEntry({ kind: 'tx', item })} />
         )}
-        {tab === 'list' && <Transactions month={month} setMonth={setMonth} onEdit={(item) => setEntry({ kind: 'tx', item })} />}
+        {tab === 'list' && (
+          <Transactions month={month} setMonth={setMonth} onBack={() => { setTab('home'); window.scrollTo(0, 0) }}
+            onEdit={(item) => setEntry({ kind: 'tx', item })} />
+        )}
         {tab === 'goals' && <GoalsPage />}
         {tab === 'stats' && <Stats month={month} setMonth={setMonth} />}
         {tab === 'more' && <More onEditRule={(item) => setEntry({ kind: 'rule', item })} />}

@@ -3,8 +3,10 @@ import { MonthSwitcher } from '../components/MonthSwitcher'
 import { TransactionList } from '../components/TransactionList'
 import { DebtsCard } from '../components/Debts'
 import { CurrencySwitch, SkippedNotice } from '../components/Insights'
-import { totals, useCategories, useInCurrency, useMonthTransactions } from '../hooks'
-import { otherCurrency } from '../lib/fx'
+import { totals, useCategories, useInCurrency, useMonthTransactions, useRate, useRules } from '../hooks'
+import { convert, otherCurrency } from '../lib/fx'
+import { monthOf, todayISO } from '../lib/dates'
+import { upcomingInMonth } from '../lib/recurring'
 import { formatMoney, formatSigned } from '../lib/money'
 
 export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
@@ -18,6 +20,8 @@ export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
   // Les totaux comptent toutes les opérations, converties dans la devise affichée.
   const conv = useInCurrency(txs)
   const cats = useCategories()
+  const rules = useRules()
+  const rate = useRate()
   if (!txs || !conv) return null
   const { income, expense, balance } = totals(conv.items)
   // Part saisie dans l'autre devise, gardée telle quelle (ex. « dont 100,00 € » en vue shekel).
@@ -25,6 +29,24 @@ export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
   const otherTxs = txs.filter((t) => t.currency === other && !t.excluded)
   const part = totals(otherTxs)
   const hasPart = otherTxs.length > 0
+
+  // Mois en cours : solde prévu en fin de mois, en tenant compte des récurrences encore à venir.
+  const today = todayISO()
+  let forecast: { end: number; out: number; in: number; count: number; next?: string } | null = null
+  if (month === monthOf(today) && rules) {
+    const upcoming = upcomingInMonth(rules, today)
+    let out = 0
+    let inc = 0
+    let count = 0
+    for (const { rule } of upcoming) {
+      const v = convert(rule.amount, rule.currency, conv.currency, rate)
+      if (v == null) continue
+      count++
+      if (rule.type === 'income') inc += v
+      else out += v
+    }
+    if (count) forecast = { end: balance + inc - out, out, in: inc, count, next: upcoming[0]?.date }
+  }
   return (
     <>
       <header className="brand">
@@ -37,6 +59,16 @@ export function Home({ month, setMonth, onEdit, onSeeAll, onAdd }: {
         <span className="hero-label">Solde du mois</span>
         <span className="hero-value">{balance < 0 ? '−' : ''}{formatMoney(Math.abs(balance))}</span>
         {hasPart && <span className="hero-part">dont {formatSigned(part.balance, false, other)}</span>}
+        {forecast && (
+          <span className="hero-forecast" title="Solde actuel + revenus récurrents à venir − prélèvements récurrents à venir ce mois-ci">
+            Prévu fin de mois : <b>{forecast.end < 0 ? '−' : ''}{formatMoney(Math.abs(forecast.end))}</b>
+            <span className="hero-forecast-sub">
+              {forecast.count} échéance{forecast.count > 1 ? 's' : ''} à venir
+              {forecast.out > 0 && ` · −${formatMoney(forecast.out)}`}
+              {forecast.in > 0 && ` · +${formatMoney(forecast.in)}`}
+            </span>
+          </span>
+        )}
         <div className="hero-split">
           <div className="hero-stat">
             <span className="stat-ico in" aria-hidden>↓</span>

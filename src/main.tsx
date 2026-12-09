@@ -4,7 +4,7 @@ import { registerSW } from 'virtual:pwa-register'
 import '@fontsource-variable/manrope'
 import App from './App'
 import { InstallScreen, installPlatform } from './install'
-import { hideSplash } from './splash'
+import { hideSplash, skipSplashIfSeen } from './splash'
 import './styles.css'
 
 // L'app refuse de s'afficher dans un cadre (iframe) d'un autre site (anti-clickjacking).
@@ -13,6 +13,7 @@ if (framed) {
   document.getElementById('splash')?.remove()
   try { window.top!.location.replace(window.location.href) } catch { /* navigation bloquée */ }
 } else {
+  skipSplashIfSeen()
   registerSW({ immediate: true })
   // Sur téléphone, hors de l'app installée : on demande d'installer l'app.
   const platform = installPlatform()

@@ -48,3 +48,16 @@ describe('dueDates', () => {
     ])
   })
 })
+
+describe('upcomingInMonth', () => {
+  it("liste les échéances encore à venir ce mois-ci, sans celles déjà créées ni celles du mois suivant", async () => {
+    const { upcomingInMonth } = await import('./recurring')
+    const rules = [
+      { id: 'a', day: 1, startDate: '2026-01-01', lastDate: '2026-12-01', active: true },
+      { id: 'b', day: 15, startDate: '2026-01-01', lastDate: '2026-11-15', active: true },
+      { id: 'c', day: 28, startDate: '2026-01-01', lastDate: '2026-11-28', active: false },
+      { id: 'd', day: 31, startDate: '2026-12-20', active: true },
+    ]
+    expect(upcomingInMonth(rules, '2026-12-09').map((u) => [u.rule.id, u.date])).toEqual([['b', '2026-12-15'], ['d', '2026-12-31']])
+  })
+})
