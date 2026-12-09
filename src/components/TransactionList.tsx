@@ -1,6 +1,23 @@
 import type { Category, Transaction } from '../db'
 import { dayLabel } from '../lib/dates'
-import { formatMoney } from '../lib/money'
+import { useCurrency, useRate } from '../hooks'
+import { convert } from '../lib/fx'
+import { formatMoney, type Currency } from '../lib/money'
+
+/**
+ * Montant d'une opération. Saisie dans l'autre devise : montant converti en grand (celui qui compte
+ * dans les totaux) et montant d'origine en petit dessous, ex. « −385,00 ₪ » / « 100,00 € ».
+ */
+export function TxAmount({ cents, currency, sign, className }: { cents: number; currency: Currency; sign: '+' | '−' | ''; className: string }) {
+  const view = useCurrency()
+  const converted = currency === view ? null : convert(cents, currency, view, useRate())
+  return (
+    <span className="amount-col">
+      <span className={`amount ${className}`}>{sign}{formatMoney(converted ?? cents, converted === null ? currency : view)}</span>
+      {converted !== null && <span className="orig-amount">{formatMoney(cents, currency)}</span>}
+    </span>
+  )
+}
 
 export function TxRow({ tx, cat, onClick }: { tx: Transaction; cat?: Category; onClick: () => void }) {
   const title = tx.note || tx.person || cat?.name || 'Sans catégorie'
@@ -17,12 +34,7 @@ export function TxRow({ tx, cat, onClick }: { tx: Transaction; cat?: Category; o
               : <>{cat?.name ?? 'Sans catégorie'}{tx.recurringId && ' · 🔁 récurrent'}{tx.person && tx.note && ` · ${tx.person}`}</>}
         </span>
       </span>
-      <span className="amount-col">
-        <span className={`amount ${tx.type}`}>
-          {tx.type === 'income' ? '+' : '−'}
-          {formatMoney(tx.amount, tx.currency)}
-        </span>
-      </span>
+      <TxAmount cents={tx.amount} currency={tx.currency} sign={tx.type === 'income' ? '+' : '−'} className={tx.type} />
       <span className="chevron" aria-hidden>›</span>
     </button>
   )

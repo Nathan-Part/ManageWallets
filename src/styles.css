@@ -522,3 +522,6 @@ button.row:active, .row-btn:active { background: var(--surface-2); }
 .goals-empty h2 { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
 .goals-empty p { font-size: 14px; color: var(--text-2); line-height: 1.5; max-width: 320px; }
 .goals-empty .btn { flex: none; margin-top: 8px; padding: 12px 24px; }
+
+/* Opération saisie dans l'autre devise : montant d'origine en petit sous le montant converti */
+.orig-amount { font-size: 12px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
